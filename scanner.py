@@ -516,15 +516,120 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
     }
 
 
-def write_outputs(output_dir: Path, evaluated: List[Dict[str, Any]], stats: Dict[str, Any], config: Dict[str, Any]) -> None:
+def stabilize_watchlist(
+    evaluated: List[Dict[str, Any]],
+    previous: Optional[Dict[str, Any]],
+    config: Dict[str, Any],
+    now: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    """Устойчивый shortlist: grace period и замена только при заметном преимуществе.
+
+    Нет оценки адреса в этом прогоне != провал: при отсутствии данных сохраняем
+    старую запись. Прошедшие фильтры не выселяются новым кандидатом. Новый адрес
+    занимает место просевшего только после grace period и с преимуществом и в
+    абсолютных баллах, и в процентах.
+    """
+    now = now if now is not None else now_ts()
+    limit = max(0, int(config.get("max_watchlist", 5)))
+    if not limit:
+        return []
+    policy = config.get("watchlist_policy") or {}
+    grace_days = max(1, int(policy.get("grace_days", 10)))
+    min_gain = max(0.1, float(policy.get("replacement_min_score_gain", 5.0)))
+    min_relative = max(0.0, float(policy.get("replacement_min_relative_gain_pct", 10.0))) / 100.0
+    max_changes = max(1, int(policy.get("max_new_per_run", 2)))
+
+    current = {}
+    for row in (previous or {}).get("wallets", []):
+        address = str(row.get("address") or "").lower()
+        if address:
+            current[address] = dict(row)
+    observed = {str(row.get("address") or "").lower(): row for row in evaluated}
+
+    kept: Dict[str, Dict[str, Any]] = {}
+    expired: List[Dict[str, Any]] = []
+    for address, old in current.items():
+        fresh = observed.get(address)
+        if fresh is None:
+            kept[address] = old
+            continue
+        if fresh.get("passed"):
+            row = dict(fresh)
+            row.update(watchlist_state="ACTIVE", grace_since=None, consecutive_failed_scans=0)
+            kept[address] = row
+            continue
+        row = dict(fresh)
+        failed_scans = int(old.get("consecutive_failed_scans") or 0) + 1
+        grace_since = old.get("grace_since") or iso_utc(now)
+        row.update(
+            watchlist_state="GRACE",
+            grace_since=grace_since,
+            consecutive_failed_scans=failed_scans,
+            failed_reasons=fresh.get("failed_reasons") or [],
+        )
+        try:
+            grace_started = dt.datetime.fromisoformat(str(grace_since).replace("Z", "+00:00")).timestamp()
+        except (TypeError, ValueError):
+            grace_started = now
+        if now - grace_started >= grace_days * 86400:
+            expired.append(row)
+        else:
+            kept[address] = row
+
+    candidates = sorted(
+        [row for address, row in observed.items() if address not in current and row.get("passed")],
+        key=lambda row: float(row.get("score") or 0),
+        reverse=True,
+    )
+    additions = 0
+    vacancies = max(0, limit - len(kept))
+    for candidate in candidates:
+        if additions >= max_changes:
+            break
+        if vacancies > 0 and not expired:
+            row = dict(candidate)
+            row.update(watchlist_state="ACTIVE", grace_since=None, consecutive_failed_scans=0)
+            kept[row["address"].lower()] = row
+            vacancies -= 1
+            additions += 1
+            continue
+        if not expired:
+            break
+        # Самое слабое место из отслуживших grace — первый кандидат на замену.
+        victim = min(expired, key=lambda row: float(row.get("score") or 0))
+        new_score = float(candidate.get("score") or 0)
+        old_score = float(victim.get("score") or 0)
+        advantage = new_score - old_score
+        if advantage < min_gain or new_score < old_score * (1.0 + min_relative):
+            continue
+        expired.remove(victim)
+        row = dict(candidate)
+        row.update(watchlist_state="ACTIVE", grace_since=None, consecutive_failed_scans=0)
+        kept[row["address"].lower()] = row
+        additions += 1
+
+    # Grace — минимальный срок, а не приказ выкинуть адрес любой ценой. Если
+    # сильного кандидата нет, сохраняем просевшего до реального превосходства:
+    # иначе следующий прогон заполнит освободившийся слот слабым новичком.
+    for row in expired:
+        kept[row["address"].lower()] = row
+    return sorted(kept.values(), key=lambda row: float(row.get("score") or 0), reverse=True)[:limit]
+
+
+def write_outputs(
+    output_dir: Path,
+    evaluated: List[Dict[str, Any]],
+    stats: Dict[str, Any],
+    config: Dict[str, Any],
+    previous: Optional[Dict[str, Any]] = None,
+) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    passed = sorted([x for x in evaluated if x["passed"]], key=lambda x: x["score"], reverse=True)
-    passed = passed[: int(config.get("max_watchlist", 20))]
+    passed = stabilize_watchlist(evaluated, previous, config)
 
     watchlist = {
         "generated_at": iso_utc(),
         "source": "Polymarket Data API v2",
-        "schema_version": 1,
+        "schema_version": 2,
         "stats": stats,
         "wallets": passed,
     }
@@ -579,6 +684,7 @@ def main() -> int:
     parser.add_argument("--max-candidates", type=int, default=None)
     parser.add_argument("--categories", default=None, help="Comma-separated override")
     parser.add_argument("--periods", default=None, help="Comma-separated override")
+    parser.add_argument("--previous-watchlist", default=None, help="Private previous watchlist for stability/grace policy")
     args = parser.parse_args()
 
     config_path = Path(args.config)
@@ -618,7 +724,12 @@ def main() -> int:
         "api_requests": client.request_count,
         "duration_seconds": round(time.monotonic() - started, 1),
     }
-    write_outputs(Path(args.output_dir), evaluated, stats, config)
+    previous = None
+    if args.previous_watchlist:
+        previous_path = Path(args.previous_watchlist)
+        if previous_path.exists():
+            previous = json.loads(previous_path.read_text(encoding="utf-8"))
+    write_outputs(Path(args.output_dir), evaluated, stats, config, previous=previous)
     print(json.dumps(stats, ensure_ascii=False), flush=True)
     return 0
 

@@ -30,8 +30,16 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
 
+      - name: Load previous private watchlist
+        env:
+          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
+          PRIVATE_BRANCH: main
+          PRIVATE_WATCHLIST_PATH: watchlist.json
+        run: python load_previous_watchlist.py .scan-output/previous-watchlist.json
+
       - name: Run scanner
-        run: python scanner.py --config config.json --output-dir .scan-output
+        run: python scanner.py --config config.json --output-dir .scan-output --previous-watchlist .scan-output/previous-watchlist.json
 
       - name: Publish watchlist to private repository
         env:

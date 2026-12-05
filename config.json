@@ -21,6 +21,12 @@
   "discovery_limit_per_board": 100,
   "max_candidates": 120,
   "max_watchlist": 5,
+  "watchlist_policy": {
+    "grace_days": 10,
+    "replacement_min_score_gain": 5.0,
+    "replacement_min_relative_gain_pct": 10.0,
+    "max_new_per_run": 2
+  },
   "concurrency": 4,
   "request_timeout_seconds": 25,
   "max_retries": 5,
