@@ -1,11 +1,26 @@
 {
   "api_base": "https://data-api.polymarket.com/v2",
   "clob_base": "https://clob.polymarket.com",
-  "categories": ["overall", "sports", "crypto", "politics", "economics", "finance", "culture", "weather", "tech", "esports"],
-  "periods": ["all", "month", "week"],
+  "categories": [
+    "overall",
+    "sports",
+    "crypto",
+    "politics",
+    "economics",
+    "finance",
+    "culture",
+    "weather",
+    "tech",
+    "esports"
+  ],
+  "periods": [
+    "all",
+    "month",
+    "week"
+  ],
   "discovery_limit_per_board": 100,
   "max_candidates": 120,
-  "max_watchlist": 20,
+  "max_watchlist": 5,
   "concurrency": 4,
   "request_timeout_seconds": 25,
   "max_retries": 5,
@@ -29,7 +44,7 @@
     "min_median_hold_hours": 1.0,
     "max_fills_per_hour": 30.0,
     "max_last_trade_age_hours": 72.0,
-    "min_score": 65.0
+    "min_score": 70.0
   },
   "sample": {
     "trades_limit": 300,
