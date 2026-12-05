@@ -1,0 +1,163 @@
+{
+  "generated_at": "2026-12-05T16:00:01Z",
+  "source": "Polymarket Data API v2",
+  "schema_version": 1,
+  "stats": {
+    "generated_at": "2026-12-05T16:00:01Z",
+    "candidates": 120,
+    "evaluated": 120,
+    "passed": 3,
+    "failed_requests": 0,
+    "api_requests": 990,
+    "duration_seconds": 122.5
+  },
+  "wallets": [
+    {
+      "address": "0x7e35a2a8cfd1eb1e69dacd043206db5a787f1a6c",
+      "name": "buoys",
+      "profile_url": "https://polymarket.com/profile/0x7e35a2a8cfd1eb1e69dacd043206db5a787f1a6c",
+      "passed": true,
+      "score": 90.24,
+      "failed_reasons": [],
+      "discovery": {
+        "wins": 5,
+        "win_sum_usdc": 22424.16,
+        "best_win_usdc": 7112.32,
+        "periods": [
+          "month",
+          "week"
+        ],
+        "categories": [
+          "culture"
+        ]
+      },
+      "stats": {
+        "age_days": 621.2,
+        "realized_pnl_usdc": 94603.51,
+        "volume_usdc": 1873232.39,
+        "markets": 2527,
+        "trade_count": 35997,
+        "all_time_rank": 2156,
+        "month_pnl_usdc": 7393.39,
+        "week_pnl_usdc": 9910.31,
+        "pnl_30d_usdc": 4014.37,
+        "pnl_90d_usdc": 24114.97,
+        "pnl_180d_usdc": 52423.56,
+        "biggest_win_usdc": 9697.37,
+        "top1_share": 0.1025,
+        "ex_best_pnl_usdc": 84906.14,
+        "rebate_share": 0.0459,
+        "max_drawdown_usdc": 17540.88,
+        "max_drawdown_pct": 0.1541
+      },
+      "copyability": {
+        "sample_trades": 300,
+        "maker_share": 0.0,
+        "short_market_share": 0.0033,
+        "both_outcome_ratio": 0.0119,
+        "median_trade_usdc": 103.82,
+        "fills_per_hour": 0.46,
+        "last_trade_age_hours": 3.87,
+        "median_hold_hours": 659.68
+      }
+    },
+    {
+      "address": "0xb89f5425341719d298dc2f5b9a92374f5fde1c44",
+      "name": "iutwpfal",
+      "profile_url": "https://polymarket.com/profile/0xb89f5425341719d298dc2f5b9a92374f5fde1c44",
+      "passed": true,
+      "score": 74.43,
+      "failed_reasons": [],
+      "discovery": {
+        "wins": 9,
+        "win_sum_usdc": 51393.68,
+        "best_win_usdc": 12861.6,
+        "periods": [
+          "month",
+          "week"
+        ],
+        "categories": [
+          "tech"
+        ]
+      },
+      "stats": {
+        "age_days": 329.1,
+        "realized_pnl_usdc": 138136.49,
+        "volume_usdc": 2371313.42,
+        "markets": 1364,
+        "trade_count": 19094,
+        "all_time_rank": 1513,
+        "month_pnl_usdc": 41035.44,
+        "week_pnl_usdc": -1235.38,
+        "pnl_30d_usdc": 40692.71,
+        "pnl_90d_usdc": 62350.28,
+        "pnl_180d_usdc": 79531.74,
+        "biggest_win_usdc": 12861.6,
+        "top1_share": 0.0931,
+        "ex_best_pnl_usdc": 125274.89,
+        "rebate_share": 0.0336,
+        "max_drawdown_usdc": 11103.79,
+        "max_drawdown_pct": 0.0797
+      },
+      "copyability": {
+        "sample_trades": 300,
+        "maker_share": 0.0,
+        "short_market_share": 0.0,
+        "both_outcome_ratio": 0.2783,
+        "median_trade_usdc": 90.86,
+        "fills_per_hour": 0.59,
+        "last_trade_age_hours": 10.87,
+        "median_hold_hours": 262.04
+      }
+    },
+    {
+      "address": "0x027e587a1086809d1a00f22216bef6a808f1c97f",
+      "name": "AndreasSchm",
+      "profile_url": "https://polymarket.com/profile/0x027e587a1086809d1a00f22216bef6a808f1c97f",
+      "passed": true,
+      "score": 70.77,
+      "failed_reasons": [],
+      "discovery": {
+        "wins": 6,
+        "win_sum_usdc": 357194.39,
+        "best_win_usdc": 62824.79,
+        "periods": [
+          "month",
+          "week"
+        ],
+        "categories": [
+          "crypto"
+        ]
+      },
+      "stats": {
+        "age_days": 696.3,
+        "realized_pnl_usdc": 160541.0,
+        "volume_usdc": 610049.89,
+        "markets": 416,
+        "trade_count": 6251,
+        "all_time_rank": 1323,
+        "month_pnl_usdc": 225420.11,
+        "week_pnl_usdc": 158019.78,
+        "pnl_30d_usdc": 189391.93,
+        "pnl_90d_usdc": 170190.89,
+        "pnl_180d_usdc": 137405.48,
+        "biggest_win_usdc": 62824.79,
+        "top1_share": 0.3913,
+        "ex_best_pnl_usdc": 97716.21,
+        "rebate_share": 0.0072,
+        "max_drawdown_usdc": 74109.75,
+        "max_drawdown_pct": 0.4031
+      },
+      "copyability": {
+        "sample_trades": 300,
+        "maker_share": 0.0,
+        "short_market_share": 0.0,
+        "both_outcome_ratio": 0.0,
+        "median_trade_usdc": 23.46,
+        "fills_per_hour": 0.42,
+        "last_trade_age_hours": 16.26,
+        "median_hold_hours": 511.58
+      }
+    }
+  ]
+}

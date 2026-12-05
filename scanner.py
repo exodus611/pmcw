@@ -1,0 +1,627 @@
+#!/usr/bin/env python3
+"""Daily Polymarket wallet scanner.
+
+Discovers wallets outside the top PnL leaderboard, checks whether their edge is
+repeatable and copyable, and writes watchlist.json for a separate trading bot.
+
+No API keys, private keys, or Railway credentials are required.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import concurrent.futures
+import datetime as dt
+import json
+import math
+import os
+import statistics
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional
+
+import requests
+
+UTC = dt.timezone.utc
+
+
+def now_ts() -> int:
+    return int(time.time())
+
+
+def iso_utc(ts: Optional[int] = None) -> str:
+    return dt.datetime.fromtimestamp(ts or now_ts(), UTC).isoformat().replace("+00:00", "Z")
+
+
+def fnum(value: Any) -> Optional[float]:
+    try:
+        if value is None:
+            return None
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def clip01(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def median(values: Iterable[float]) -> Optional[float]:
+    vals = [float(v) for v in values if v is not None and math.isfinite(float(v))]
+    return statistics.median(vals) if vals else None
+
+
+class RateLimiter:
+    """Small global limiter so GitHub Actions does not burst the public API."""
+
+    def __init__(self, min_interval: float = 0.12) -> None:
+        self.min_interval = min_interval
+        self._lock = threading.Lock()
+        self._next = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            current = time.monotonic()
+            wait = self._next - current
+            if wait > 0:
+                time.sleep(wait)
+            self._next = time.monotonic() + self.min_interval
+
+
+class ApiClient:
+    def __init__(self, config: Dict[str, Any]) -> None:
+        self.base = config["api_base"].rstrip("/")
+        self.clob_base = config.get("clob_base", "https://clob.polymarket.com").rstrip("/")
+        self.timeout = int(config.get("request_timeout_seconds", 25))
+        self.max_retries = int(config.get("max_retries", 5))
+        self.limiter = RateLimiter(0.12)
+        self._local = threading.local()
+        self._count_lock = threading.Lock()
+        self.request_count = 0
+
+    def session(self) -> requests.Session:
+        if not hasattr(self._local, "session"):
+            session = requests.Session()
+            session.headers.update(
+                {
+                    "User-Agent": "pmcw/1.0 (+github-actions)",
+                    "Accept": "application/json",
+                }
+            )
+            self._local.session = session
+        return self._local.session
+
+    def get(self, url: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        last_error: Optional[str] = None
+        for attempt in range(self.max_retries):
+            self.limiter.wait()
+            try:
+                with self._count_lock:
+                    self.request_count += 1
+                response = self.session().get(url, params=params, timeout=self.timeout)
+                if response.status_code == 200:
+                    return response.json()
+                if response.status_code == 429:
+                    retry_after = response.headers.get("Retry-After", "2")
+                    try:
+                        delay = float(retry_after)
+                    except ValueError:
+                        delay = 2.0
+                    time.sleep(min(30.0, max(1.0, delay)) + 0.2)
+                    last_error = f"HTTP 429: {response.text[:200]}"
+                    continue
+                if 500 <= response.status_code < 600:
+                    time.sleep(min(20.0, 1.5 * (2**attempt)) + 0.2)
+                    last_error = f"HTTP {response.status_code}: {response.text[:200]}"
+                    continue
+                last_error = f"HTTP {response.status_code}: {response.text[:300]}"
+                break
+            except requests.RequestException as exc:
+                last_error = repr(exc)
+                time.sleep(min(20.0, 1.5 * (2**attempt)) + 0.2)
+        raise RuntimeError(last_error or "request failed")
+
+    def api(self, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        return self.get(f"{self.base}/{path.lstrip('/')}", params)
+
+    def book(self, token_id: str) -> Dict[str, Any]:
+        return self.get(f"{self.clob_base}/book", {"token_id": token_id})
+
+
+def dedupe_trades(rows: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    seen = set()
+    out = []
+    for row in rows:
+        key = (
+            row.get("transaction_hash"),
+            row.get("token_id"),
+            row.get("side"),
+            row.get("size"),
+            row.get("price"),
+            row.get("timestamp"),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row)
+    return out
+
+
+def discover_candidates(client: ApiClient, config: Dict[str, Any]) -> List[Dict[str, Any]]:
+    aggregate: Dict[str, Dict[str, Any]] = collections.defaultdict(
+        lambda: {
+            "wins": 0,
+            "win_sum": 0.0,
+            "best_win": 0.0,
+            "periods": set(),
+            "categories": set(),
+            "names": set(),
+        }
+    )
+
+    for category in config["categories"]:
+        for period in config["periods"]:
+            try:
+                payload = client.api(
+                    "biggest-winners",
+                    {
+                        "time_period": period,
+                        "category": category,
+                        "limit": int(config.get("discovery_limit_per_board", 100)),
+                    },
+                )
+            except Exception as exc:
+                print(f"[discover] {category}/{period}: {exc}", file=sys.stderr)
+                continue
+            for row in payload.get("data", []) or []:
+                wallet = row.get("user_id")
+                pnl = fnum(row.get("pnl"))
+                if not wallet or pnl is None or pnl <= 0:
+                    continue
+                item = aggregate[wallet]
+                item["wins"] += 1
+                item["win_sum"] += pnl
+                item["best_win"] = max(item["best_win"], pnl)
+                item["periods"].add(period)
+                item["categories"].add(category)
+                if row.get("user_name"):
+                    item["names"].add(row["user_name"])
+
+    candidates = []
+    for wallet, item in aggregate.items():
+        recent = bool(item["periods"] & {"month", "week"})
+        best_share = item["best_win"] / item["win_sum"] if item["win_sum"] else 1.0
+        if (
+            recent
+            and item["wins"] >= int(config.get("min_repeated_wins", 3))
+            and item["win_sum"] >= float(config.get("min_win_sum_usdc", 10000))
+            and best_share <= float(config.get("max_best_win_share_of_wins", 0.7))
+        ):
+            candidates.append(
+                {
+                    "address": wallet,
+                    "names": sorted(item["names"]),
+                    "discovery_wins": item["wins"],
+                    "discovery_win_sum": round(item["win_sum"], 2),
+                    "discovery_best_win": round(item["best_win"], 2),
+                    "discovery_periods": sorted(item["periods"]),
+                    "discovery_categories": sorted(item["categories"]),
+                }
+            )
+
+    candidates.sort(key=lambda x: x["discovery_win_sum"], reverse=True)
+    return candidates[: int(config.get("max_candidates", 120))]
+
+
+def pnl_window(points: List[Dict[str, Any]], days: int) -> Optional[float]:
+    if not points:
+        return None
+    latest = points[-1]
+    target = int(latest.get("timestamp") or now_ts()) - days * 86400
+    baseline = None
+    for point in points:
+        if int(point.get("timestamp") or 0) <= target:
+            baseline = point
+        else:
+            break
+    if baseline is None:
+        return None
+    return (fnum(latest.get("realized_pnl")) or 0.0) - (fnum(baseline.get("realized_pnl")) or 0.0)
+
+
+def drawdown_from_points(points: List[Dict[str, Any]]) -> tuple[Optional[float], Optional[float]]:
+    if not points:
+        return None, None
+    equities = [
+        (fnum(point.get("realized_pnl")) or 0.0) + (fnum(point.get("unrealized_pnl")) or 0.0)
+        for point in points
+    ]
+    peak = 0.0
+    max_dd = 0.0
+    for equity in equities:
+        peak = max(peak, equity)
+        max_dd = max(max_dd, peak - equity)
+    max_equity = max(abs(min(equities)), abs(max(equities)), 1.0)
+    max_dd_pct = max_dd / max_equity
+    return round(max_dd, 2), round(max_dd_pct, 4)
+
+
+def orderbook_metrics(client: ApiClient, trades: List[Dict[str, Any]], cfg: Dict[str, Any]) -> Dict[str, Any]:
+    if not cfg.get("enabled"):
+        return {}
+    result: Dict[str, Any] = {"checked_markets": 0, "spreads": [], "min_depths_usdc": []}
+    seen = set()
+    for trade in trades:
+        token_id = trade.get("token_id")
+        if not token_id or token_id in seen:
+            continue
+        seen.add(token_id)
+        try:
+            book = client.book(token_id)
+        except Exception:
+            continue
+        bids = sorted(
+            [(float(x["price"]), float(x["size"])) for x in book.get("bids", []) if x.get("price") is not None],
+            reverse=True,
+        )
+        asks = sorted(
+            [(float(x["price"]), float(x["size"])) for x in book.get("asks", []) if x.get("price") is not None]
+        )
+        if not bids or not asks:
+            continue
+        best_bid = bids[0][0]
+        best_ask = asks[0][0]
+        spread = best_ask - best_bid
+        depth_bid = sum(size * price for price, size in bids if price >= best_bid - 0.02)
+        depth_ask = sum(size * price for price, size in asks if price <= best_ask + 0.02)
+        result["spreads"].append(spread)
+        result["min_depths_usdc"].append(min(depth_bid, depth_ask))
+        result["checked_markets"] += 1
+        if result["checked_markets"] >= int(cfg.get("latest_markets", 3)):
+            break
+    spreads = result.pop("spreads", [])
+    depths = result.pop("min_depths_usdc", [])
+    result["median_spread"] = median(spreads)
+    result["min_depth_2c_usdc"] = min(depths) if depths else None
+    return result
+
+
+def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dict[str, Any]) -> Dict[str, Any]:
+    address = candidate["address"]
+    filters = config["filters"]
+    sample = config.get("sample", {})
+    trades_limit = int(sample.get("trades_limit", 300))
+    positions_limit = int(sample.get("positions_limit", 100))
+
+    stats_payload = client.api("user-stats", {"user": address})
+    stats = stats_payload.get("data") or {}
+    pnl = stats.get("all_time_pnl") or {}
+
+    ranks: Dict[str, Optional[Dict[str, Any]]] = {}
+    for period in ("all", "month", "week"):
+        payload = client.api("leaderboard", {"user": address, "time_period": period})
+        ranks[period] = payload.get("data")
+
+    pnl_payload = client.api("user-pnl", {"user": address, "interval": "all", "fidelity": "1d"})
+    pnl_points = ((pnl_payload.get("data") or {}).get("points") or [])
+
+    taker_trades = dedupe_trades(
+        client.api("trades", {"user": address, "limit": trades_limit, "taker_only": "true"}).get("data", [])
+        or []
+    )
+    all_trades = dedupe_trades(
+        client.api("trades", {"user": address, "limit": trades_limit, "taker_only": "false"}).get("data", [])
+        or []
+    )
+    closed_positions = (
+        client.api(
+            "positions",
+            {
+                "user": address,
+                "status": "CLOSED",
+                "limit": positions_limit,
+                "sort_by": "TIMESTAMP",
+                "sort_direction": "DESC",
+            },
+        ).get("data", [])
+        or []
+    )
+
+    realized = fnum(pnl.get("realized_pnl"))
+    volume = fnum(pnl.get("volume_usdc"))
+    trade_count = int(fnum(pnl.get("trade_count")) or 0)
+    markets = int(fnum(stats.get("trades")) or 0)
+    biggest_win = fnum(pnl.get("biggest_win")) or fnum(stats.get("biggest_win")) or 0.0
+    wallet_income = fnum(pnl.get("wallet_income")) or 0.0
+    join_date = int(fnum(stats.get("join_date")) or now_ts())
+    age_days = max(0.0, (now_ts() - join_date) / 86400)
+
+    all_rank = (ranks.get("all") or {}).get("rank_pnl") if ranks.get("all") else None
+    month_pnl = (ranks.get("month") or {}).get("pnl") if ranks.get("month") else None
+    week_pnl = (ranks.get("week") or {}).get("pnl") if ranks.get("week") else None
+
+    top1_share = biggest_win / realized if realized and realized > 0 else None
+    ex_best = realized - biggest_win if realized is not None else None
+    rebate_share = wallet_income / realized if realized and realized > 0 else None
+
+    maker_share = None
+    if all_trades:
+        maker_share = max(0.0, min(1.0, 1.0 - len(taker_trades) / len(all_trades)))
+
+    by_market: Dict[str, set] = collections.defaultdict(set)
+    for trade in taker_trades:
+        by_market[trade.get("condition_id")].add(trade.get("outcome_index"))
+    both_outcome_ratio = (
+        sum(1 for outcomes in by_market.values() if len(outcomes) > 1) / len(by_market) if by_market else None
+    )
+    short_market_share = (
+        sum(1 for t in taker_trades if "up or down" in (t.get("title") or "").lower()) / len(taker_trades)
+        if taker_trades
+        else None
+    )
+
+    trade_sizes = [
+        (fnum(t.get("size")) or 0.0) * (fnum(t.get("price")) or 0.0)
+        for t in taker_trades
+        if fnum(t.get("size")) is not None and fnum(t.get("price")) is not None
+    ]
+    timestamps = [int(t.get("timestamp") or 0) for t in taker_trades if t.get("timestamp")]
+    span_hours = (max(timestamps) - min(timestamps)) / 3600 if timestamps else 0.0
+    fills_per_hour = len(timestamps) / span_hours if span_hours and span_hours > 0 else None
+    last_trade_age_hours = (now_ts() - max(timestamps)) / 3600 if timestamps else None
+
+    holds = []
+    for position in closed_positions:
+        first = int(fnum(position.get("first_entry_at")) or 0)
+        last = int(fnum(position.get("last_event_at")) or 0)
+        if first and last and last >= first:
+            holds.append((last - first) / 3600)
+    median_hold_hours = median(holds)
+
+    max_drawdown, max_drawdown_pct = drawdown_from_points(pnl_points)
+    book = orderbook_metrics(client, taker_trades, config.get("orderbook_check", {}))
+
+    failed: List[str] = []
+
+    def require(condition: bool, reason: str) -> None:
+        if not condition:
+            failed.append(reason)
+
+    require(age_days >= float(filters["min_age_days"]), "too_young")
+    require(realized is not None and realized >= float(filters["min_realized_pnl_usdc"]), "low_pnl")
+    require(volume is not None and volume >= float(filters["min_volume_usdc"]), "low_volume")
+    require(markets >= int(filters["min_markets"]), "few_markets")
+    require(trade_count >= int(filters["min_trade_count"]), "few_fills")
+    require(all_rank is None or all_rank >= int(filters["min_all_time_rank"]), "in_top_leaderboard")
+    if filters.get("require_month_pnl_positive"):
+        require(month_pnl is not None and month_pnl > 0, "month_not_positive")
+    if filters.get("require_ex_best_positive"):
+        require(ex_best is not None and ex_best > 0, "depends_on_best_trade")
+    require(top1_share is not None and top1_share <= float(filters["max_top1_share"]), "top1_too_large")
+    require(rebate_share is not None and rebate_share <= float(filters["max_rebate_share"]), "rebate_dependent")
+    require(
+        short_market_share is not None and short_market_share <= float(filters["max_short_market_share"]),
+        "too_many_short_markets",
+    )
+    require(
+        both_outcome_ratio is not None and both_outcome_ratio <= float(filters["max_both_outcome_ratio"]),
+        "too_many_both_outcome_markets",
+    )
+    require(maker_share is not None and maker_share <= float(filters["max_maker_share"]), "market_maker_like")
+    require(
+        median_hold_hours is not None and median_hold_hours >= float(filters["min_median_hold_hours"]),
+        "holding_period_too_short",
+    )
+    require(
+        fills_per_hour is not None and fills_per_hour <= float(filters["max_fills_per_hour"]),
+        "too_high_frequency",
+    )
+    require(
+        last_trade_age_hours is not None and last_trade_age_hours <= float(filters["max_last_trade_age_hours"]),
+        "stale_wallet",
+    )
+    if book.get("median_spread") is not None:
+        require(
+            book["median_spread"] <= float(config["orderbook_check"]["max_spread"]),
+            "spread_too_wide",
+        )
+    if book.get("min_depth_2c_usdc") is not None:
+        require(
+            book["min_depth_2c_usdc"] >= float(config["orderbook_check"]["min_depth_2c_usdc"]),
+            "depth_too_low",
+        )
+
+    edge_score = (
+        0.40 * clip01((realized or 0.0) / 100000.0)
+        + 0.30 * (1.0 if ex_best is not None and ex_best > 0 else 0.0)
+        + 0.30 * (1.0 if month_pnl is not None and month_pnl > 0 else 0.0)
+    )
+    repeat_score = (
+        0.40 * clip01(markets / 500.0)
+        + 0.30 * clip01(trade_count / 5000.0)
+        + 0.30 * clip01(age_days / 365.0)
+    )
+    copy_score = (
+        0.25 * (1.0 - clip01((short_market_share or 1.0) / 0.5))
+        + 0.20 * (1.0 - clip01((both_outcome_ratio or 1.0) / 0.5))
+        + 0.20 * (1.0 - clip01((maker_share or 1.0) / 0.8))
+        + 0.20 * clip01((median_hold_hours or 0.0) / 24.0)
+        + 0.15 * (1.0 if last_trade_age_hours is not None and last_trade_age_hours <= 72 else 0.0)
+    )
+    risk_score = (
+        0.40 * (1.0 - clip01((top1_share or 1.0) / 0.5))
+        + 0.30 * (1.0 - clip01((rebate_share or 1.0) / 0.5))
+        + 0.30 * (1.0 - clip01((max_drawdown_pct or 1.0) / 0.5))
+    )
+    freshness_score = 0.60 * (1.0 if week_pnl is not None and week_pnl > 0 else 0.0) + 0.40 * (
+        1.0 if last_trade_age_hours is not None and last_trade_age_hours <= 24 else 0.0
+    )
+    score = 25 * edge_score + 20 * repeat_score + 30 * copy_score + 15 * risk_score + 10 * freshness_score
+
+    if not failed and score < float(filters.get("min_score", 0)):
+        failed.append("low_score")
+    passed = not failed
+
+    name = (candidate.get("names") or [None])[0]
+    if not name:
+        name = (ranks.get("all") or {}).get("user_name") if ranks.get("all") else None
+
+    return {
+        "address": address,
+        "name": name,
+        "profile_url": f"https://polymarket.com/profile/{address}",
+        "passed": passed,
+        "score": round(score, 2),
+        "failed_reasons": failed,
+        "discovery": {
+            "wins": candidate.get("discovery_wins"),
+            "win_sum_usdc": candidate.get("discovery_win_sum"),
+            "best_win_usdc": candidate.get("discovery_best_win"),
+            "periods": candidate.get("discovery_periods"),
+            "categories": candidate.get("discovery_categories"),
+        },
+        "stats": {
+            "age_days": round(age_days, 1),
+            "realized_pnl_usdc": round(realized, 2) if realized is not None else None,
+            "volume_usdc": round(volume, 2) if volume is not None else None,
+            "markets": markets,
+            "trade_count": trade_count,
+            "all_time_rank": all_rank,
+            "month_pnl_usdc": round(month_pnl, 2) if month_pnl is not None else None,
+            "week_pnl_usdc": round(week_pnl, 2) if week_pnl is not None else None,
+            "pnl_30d_usdc": round(pnl_window(pnl_points, 30), 2) if pnl_window(pnl_points, 30) is not None else None,
+            "pnl_90d_usdc": round(pnl_window(pnl_points, 90), 2) if pnl_window(pnl_points, 90) is not None else None,
+            "pnl_180d_usdc": round(pnl_window(pnl_points, 180), 2) if pnl_window(pnl_points, 180) is not None else None,
+            "biggest_win_usdc": round(biggest_win, 2),
+            "top1_share": round(top1_share, 4) if top1_share is not None else None,
+            "ex_best_pnl_usdc": round(ex_best, 2) if ex_best is not None else None,
+            "rebate_share": round(rebate_share, 4) if rebate_share is not None else None,
+            "max_drawdown_usdc": max_drawdown,
+            "max_drawdown_pct": max_drawdown_pct,
+        },
+        "copyability": {
+            "sample_trades": len(taker_trades),
+            "maker_share": round(maker_share, 4) if maker_share is not None else None,
+            "short_market_share": round(short_market_share, 4) if short_market_share is not None else None,
+            "both_outcome_ratio": round(both_outcome_ratio, 4) if both_outcome_ratio is not None else None,
+            "median_trade_usdc": round(median(trade_sizes), 2) if median(trade_sizes) is not None else None,
+            "fills_per_hour": round(fills_per_hour, 2) if fills_per_hour is not None else None,
+            "last_trade_age_hours": round(last_trade_age_hours, 2) if last_trade_age_hours is not None else None,
+            "median_hold_hours": round(median_hold_hours, 2) if median_hold_hours is not None else None,
+            **book,
+        },
+    }
+
+
+def write_outputs(output_dir: Path, evaluated: List[Dict[str, Any]], stats: Dict[str, Any], config: Dict[str, Any]) -> None:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    passed = sorted([x for x in evaluated if x["passed"]], key=lambda x: x["score"], reverse=True)
+    passed = passed[: int(config.get("max_watchlist", 20))]
+
+    watchlist = {
+        "generated_at": iso_utc(),
+        "source": "Polymarket Data API v2",
+        "schema_version": 1,
+        "stats": stats,
+        "wallets": passed,
+    }
+    (output_dir / "watchlist.json").write_text(json.dumps(watchlist, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    scan_stats = {
+        "generated_at": iso_utc(),
+        "stats": stats,
+        "filters": config["filters"],
+        "rejected": [
+            {
+                "address": x["address"],
+                "name": x["name"],
+                "score": x["score"],
+                "failed_reasons": x["failed_reasons"],
+            }
+            for x in sorted(evaluated, key=lambda z: z["score"], reverse=True)
+            if not x["passed"]
+        ],
+    }
+    (output_dir / "scan_stats.json").write_text(json.dumps(scan_stats, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    lines = [
+        "# Polymarket wallet watchlist",
+        "",
+        f"Generated: `{iso_utc()}`",
+        "",
+        f"Evaluated: **{stats.get('evaluated', 0)}**; passed: **{stats.get('passed', 0)}**; API requests: **{stats.get('api_requests', 0)}**.",
+        "",
+        "| # | Wallet | Score | All-time PnL | 30d | 7d | Markets | Hold h | Failed reasons |",
+        "|---:|---|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for index, wallet in enumerate(passed, 1):
+        s = wallet["stats"]
+        c = wallet["copyability"]
+        label = wallet.get("name") or wallet["address"][:10]
+        lines.append(
+            f"| {index} | [{label}]({wallet['profile_url']}) | {wallet['score']:.1f} | "
+            f"${s.get('realized_pnl_usdc') or 0:,.0f} | ${s.get('month_pnl_usdc') or 0:,.0f} | "
+            f"${s.get('week_pnl_usdc') or 0:,.0f} | {s.get('markets') or 0} | "
+            f"{c.get('median_hold_hours') or 0:.1f} | {', '.join(wallet['failed_reasons']) or '-'} |"
+        )
+    if not passed:
+        lines.extend(["", "No wallets passed the filters in this run."])
+    (output_dir / "watchlist.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", default="config.json")
+    parser.add_argument("--output-dir", default=".")
+    parser.add_argument("--max-candidates", type=int, default=None)
+    parser.add_argument("--categories", default=None, help="Comma-separated override")
+    parser.add_argument("--periods", default=None, help="Comma-separated override")
+    args = parser.parse_args()
+
+    config_path = Path(args.config)
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    if args.max_candidates is not None:
+        config["max_candidates"] = args.max_candidates
+    if args.categories:
+        config["categories"] = [x.strip() for x in args.categories.split(",") if x.strip()]
+    if args.periods:
+        config["periods"] = [x.strip() for x in args.periods.split(",") if x.strip()]
+
+    started = time.monotonic()
+    client = ApiClient(config)
+    candidates = discover_candidates(client, config)
+    print(f"Discovered {len(candidates)} candidates", flush=True)
+
+    evaluated = []
+    failures = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=int(config.get("concurrency", 4))) as executor:
+        future_map = {executor.submit(evaluate_candidate, client, c, config): c for c in candidates}
+        for index, future in enumerate(concurrent.futures.as_completed(future_map), 1):
+            candidate = future_map[future]
+            try:
+                evaluated.append(future.result())
+            except Exception as exc:
+                failures.append({"address": candidate["address"], "error": str(exc)})
+                print(f"[evaluate] {candidate['address']}: {exc}", file=sys.stderr)
+            if index % 10 == 0 or index == len(candidates):
+                print(f"Evaluated {index}/{len(candidates)}", flush=True)
+
+    stats = {
+        "generated_at": iso_utc(),
+        "candidates": len(candidates),
+        "evaluated": len(evaluated),
+        "passed": sum(1 for x in evaluated if x["passed"]),
+        "failed_requests": len(failures),
+        "api_requests": client.request_count,
+        "duration_seconds": round(time.monotonic() - started, 1),
+    }
+    write_outputs(Path(args.output_dir), evaluated, stats, config)
+    print(json.dumps(stats, ensure_ascii=False), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

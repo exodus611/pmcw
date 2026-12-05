@@ -1,0 +1,44 @@
+{
+  "api_base": "https://data-api.polymarket.com/v2",
+  "clob_base": "https://clob.polymarket.com",
+  "categories": ["overall", "sports", "crypto", "politics", "economics", "finance", "culture", "weather", "tech", "esports"],
+  "periods": ["all", "month", "week"],
+  "discovery_limit_per_board": 100,
+  "max_candidates": 120,
+  "max_watchlist": 20,
+  "concurrency": 4,
+  "request_timeout_seconds": 25,
+  "max_retries": 5,
+  "min_win_sum_usdc": 10000,
+  "min_repeated_wins": 3,
+  "max_best_win_share_of_wins": 0.7,
+  "filters": {
+    "min_age_days": 120,
+    "min_realized_pnl_usdc": 10000,
+    "min_volume_usdc": 100000,
+    "min_markets": 100,
+    "min_trade_count": 500,
+    "min_all_time_rank": 1000,
+    "require_month_pnl_positive": true,
+    "require_ex_best_positive": true,
+    "max_top1_share": 0.5,
+    "max_rebate_share": 0.35,
+    "max_short_market_share": 0.35,
+    "max_both_outcome_ratio": 0.35,
+    "max_maker_share": 0.7,
+    "min_median_hold_hours": 1.0,
+    "max_fills_per_hour": 30.0,
+    "max_last_trade_age_hours": 72.0,
+    "min_score": 65.0
+  },
+  "sample": {
+    "trades_limit": 300,
+    "positions_limit": 100
+  },
+  "orderbook_check": {
+    "enabled": false,
+    "latest_markets": 3,
+    "max_spread": 0.03,
+    "min_depth_2c_usdc": 1000.0
+  }
+}
