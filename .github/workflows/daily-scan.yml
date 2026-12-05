@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout public code
+      - name: Checkout public scanner code
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -30,20 +30,17 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
 
-      - name: Run scanner into private temporary folder
+      - name: Run scanner
         run: python scanner.py --config config.json --output-dir .scan-output
 
-      - name: Send watchlist to private Railway bot
+      - name: Publish watchlist to private repository
         env:
-          PRIVATE_WATCHLIST_WEBHOOK: ${{ secrets.PRIVATE_WATCHLIST_WEBHOOK }}
-          PRIVATE_WATCHLIST_SECRET: ${{ secrets.PRIVATE_WATCHLIST_SECRET }}
-        run: |
-          curl --fail-with-body --silent --show-error \
-            -X POST "$PRIVATE_WATCHLIST_WEBHOOK" \
-            -H "Authorization: Bearer $PRIVATE_WATCHLIST_SECRET" \
-            -H "Content-Type: application/json" \
-            --data-binary @.scan-output/watchlist.json
+          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
+          PRIVATE_BRANCH: main
+          PRIVATE_WATCHLIST_PATH: watchlist.json
+        run: python publish_to_private_repo.py .scan-output/watchlist.json
 
-      - name: Remove private output
+      - name: Remove temporary output
         if: always()
         run: rm -rf .scan-output

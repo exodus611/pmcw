@@ -1,113 +1,79 @@
 # pmcw
 
-Public code for a private Polymarket wallet scanner.
-
-The repository contains only the scanner code. The valuable output — `watchlist.json` — is never committed here. GitHub Actions sends it directly to your private Railway bot over HTTPS and then deletes the local copy.
+Simple public-scanner / private-data pipeline:
 
 ```text
-Public GitHub repo: code only
+Public GitHub repo: scanner code
+          ↓ GitHub Actions once per day
+Scan Polymarket wallets
+          ↓ HTTPS + private repo token
+Private GitHub repo: watchlist.json
           ↓
-GitHub Actions: daily scan
-          ↓ HTTPS + secret
-Private Railway bot: watchlist stays here
+Dashboard reads the private file
 ```
 
-## What is public
+No Railway scanner. No webhook. No public watchlist.
+
+## Public repository contains
 
 - `scanner.py`
+- `publish_to_private_repo.py`
 - `config.json`
 - `.github/workflows/daily-scan.yml`
-- `private_webhook_receiver_example.py`
 - documentation
 
-## What is never public
+## Private repository contains
 
-- `watchlist.json`
-- `scan_stats.json`
-- `watchlist.md`
-- webhook secret
-- Railway credentials
-- private keys or seed phrases
+- `watchlist.json` — updated by GitHub Actions;
+- any other private data you want.
 
-The workflow does not commit scanner output and does not upload Artifacts.
+The workflow does not commit `watchlist.json` to the public repository and does not upload Artifacts.
 
-## Setup
+## GitHub Actions setup
 
-1. Create a public repository named `pmcw`.
-2. Upload the files from this folder.
-3. In your Railway bot, add a private POST endpoint, for example:
+In the **public repository**, add these Actions secrets:
 
 ```text
-POST /pmcw/watchlist
-Authorization: Bearer YOUR_SECRET
+PRIVATE_REPO_TOKEN=...
+PRIVATE_REPO=your_github_username/your_private_repo
 ```
 
-4. In Railway, set:
+Create a fine-grained GitHub token with access only to the private repository:
+
+- **Contents: Read and Write**
+- **Metadata: Read**
+
+The workflow uses:
 
 ```text
-PMCW_WEBHOOK_SECRET=your_long_random_secret
-MIN_WATCHLIST_SCORE=70
+PRIVATE_BRANCH=main
+PRIVATE_WATCHLIST_PATH=watchlist.json
 ```
 
-5. In GitHub repository settings, add two Actions secrets:
+## Schedule
 
-```text
-PRIVATE_WATCHLIST_WEBHOOK=https://your-bot.up.railway.app/pmcw/watchlist
-PRIVATE_WATCHLIST_SECRET=your_long_random_secret
-```
+The workflow runs daily at **04:00 UTC** and can also be started manually:
 
-6. Run **Actions → pmcw daily scan → Run workflow** once.
-
-The workflow runs daily at **04:00 UTC**.
-
-## Railway endpoint example
-
-`private_webhook_receiver_example.py` contains a minimal FastAPI receiver:
-
-```python
-@app.post("/pmcw/watchlist")
-async def receive_watchlist(request: Request, authorization: str | None = Header(default=None)):
-    if authorization != f"Bearer {SECRET}":
-        raise HTTPException(status_code=401)
-
-    payload = await request.json()
-    # Validate and store payload in memory.
-```
-
-Before copying a trade:
-
-```python
-if not wallet_allowed(source_wallet):
-    skip("wallet is not in the private pmcw watchlist")
-```
-
-The example keeps the last good watchlist in memory and rejects empty payloads.
-
-## Security model
-
-- HTTPS protects data in transit.
-- A long random bearer secret protects the private endpoint.
-- The secret exists only in GitHub Actions secrets and Railway environment variables.
-- The scanner prints only counts and statistics, not the watchlist contents.
-- Temporary output is removed even if delivery fails.
-
-This is standard secret-based protection. No system can promise absolute protection against every possible compromise, but the watchlist is not exposed in the public repository or GitHub logs.
+**Actions → pmcw daily scan → Run workflow**
 
 ## Local run
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
 pip install -r requirements.txt
 python scanner.py --config config.json --output-dir .scan-output
+PRIVATE_REPO_TOKEN=... PRIVATE_REPO=owner/private-repo \
+  python publish_to_private_repo.py .scan-output/watchlist.json
 ```
 
-The local `.scan-output` folder is ignored by Git.
+## Dashboard
 
-## Limitations
+Your dashboard reads `watchlist.json` from the private repository using its existing GitHub integration or a read-only token.
 
-- Daily scan, not real-time signals.
-- GitHub scheduled jobs may be delayed.
-- Public API rate limits can still cause retries.
-- Passing filters means candidate, not guaranteed profit.
-- Paper trading is still required before real size.
+The file contains only wallets that passed the filters, with score, PnL, rank, holding time, and copyability metrics.
+
+## Notes
+
+- `watchlist.json` is not stored in this code archive.
+- `.scan-output/` is ignored by Git.
+- The scanner prints only counts and statistics, not the watchlist contents.
+- The private repository token stays only in GitHub Actions secrets.
