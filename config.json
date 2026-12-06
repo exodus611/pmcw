@@ -80,7 +80,7 @@
   "orderbook_check": {
     "enabled": true,
     "latest_markets": 3,
-    "max_spread": 0.02,
+    "max_spread": 0.03,
     "min_depth_2c_usdc": 1000.0
   },
   "recent_trader_discovery": {
