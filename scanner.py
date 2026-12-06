@@ -216,6 +216,57 @@ def discover_candidates(client: ApiClient, config: Dict[str, Any]) -> List[Dict[
     return candidates[: int(config.get("max_candidates", 120))]
 
 
+
+def discover_recent_traders(client: ApiClient, config: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Кандидаты из свежего потока крупных BUY: короткие активные трейдеры."""
+    cfg = config.get("recent_trader_discovery") or {}
+    aggregate = collections.defaultdict(lambda: {"buys": 0, "volume": 0.0, "tokens": set(), "names": set()})
+    cursor = None
+    for _ in range(int(cfg.get("pages", 5))):
+        params = {
+            "limit": int(cfg.get("limit", 500)),
+            "taker_only": "true",
+            "filter_type": "CASH",
+            "filter_amount": int(cfg.get("min_trade_usdc", 1000)),
+        }
+        if cursor:
+            params["cursor"] = cursor
+        try:
+            payload = client.api("trades", params)
+        except Exception as exc:
+            print(f"[recent-discover] {exc}", file=sys.stderr)
+            break
+        for row in payload.get("data") or []:
+            if row.get("side") != "BUY":
+                continue
+            wallet = row.get("proxy_wallet")
+            if not wallet:
+                continue
+            usdc = (fnum(row.get("size")) or 0.0) * (fnum(row.get("price")) or 0.0)
+            item = aggregate[wallet]
+            item["buys"] += 1
+            item["volume"] += usdc
+            item["tokens"].add(row.get("token_id") or row.get("condition_id"))
+            if row.get("name"):
+                item["names"].add(row["name"])
+        cursor = payload.get("next_cursor")
+        if not cursor:
+            break
+
+    out = []
+    for wallet, item in aggregate.items():
+        if item["buys"] < int(cfg.get("min_buys", 3)) or item["volume"] < float(cfg.get("min_volume_usdc", 10000)):
+            continue
+        out.append({
+            "address": wallet,
+            "names": sorted(item["names"]),
+            "discovery_source": "recent_buy_flow",
+            "discovery_buys": item["buys"],
+            "discovery_win_sum": round(item["volume"], 2),
+        })
+    out.sort(key=lambda row: row["discovery_win_sum"], reverse=True)
+    return out[: int(cfg.get("max_candidates", 800))]
+
 def pnl_window(points: List[Dict[str, Any]], days: int) -> Optional[float]:
     if not points:
         return None
@@ -349,6 +400,38 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
     trades_limit = int(sample.get("trades_limit", 300))
     positions_limit = int(sample.get("positions_limit", 100))
 
+    open_metrics = fetch_open_position_metrics(client, address)
+    early_failed = []
+    if int(open_metrics["open_positions_live"]) < int(filters.get("min_open_positions", 1)):
+        early_failed.append("no_live_open_positions")
+    if int(open_metrics["open_positions_live"]) > int(filters.get("max_open_positions", 4)):
+        early_failed.append("too_many_open_positions")
+    max_open_horizon = filters.get("max_open_position_horizon_days")
+    if max_open_horizon is not None and open_metrics["max_open_horizon_hours"] is not None:
+        if float(open_metrics["max_open_horizon_hours"]) > float(max_open_horizon) * 24.0:
+            early_failed.append("long_open_position")
+    if early_failed:
+        name = (candidate.get("names") or [address[:10]])[0]
+        return {
+            "address": address,
+            "name": name,
+            "profile_url": f"https://polymarket.com/profile/{address}",
+            "passed": False,
+            "score": 0.0,
+            "failed_reasons": early_failed,
+            "discovery": {
+                "wins": candidate.get("discovery_wins"),
+                "win_sum_usdc": candidate.get("discovery_win_sum"),
+                "best_win_usdc": candidate.get("discovery_best_win"),
+                "periods": candidate.get("discovery_periods"),
+                "categories": candidate.get("discovery_categories"),
+                "buys": candidate.get("discovery_buys"),
+                "source": candidate.get("discovery_source"),
+            },
+            "stats": {},
+            "copyability": open_metrics,
+        }
+
     stats_payload = client.api("user-stats", {"user": address})
     stats = stats_payload.get("data") or {}
     pnl = stats.get("all_time_pnl") or {}
@@ -382,8 +465,6 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         ).get("data", [])
         or []
     )
-
-    open_metrics = fetch_open_position_metrics(client, address)
 
     realized = fnum(pnl.get("realized_pnl"))
     volume = fnum(pnl.get("volume_usdc"))
@@ -478,20 +559,6 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         last_trade_age_hours is not None and last_trade_age_hours <= float(filters["max_last_trade_age_hours"]),
         "stale_wallet",
     )
-    require(
-        int(open_metrics["open_positions_live"]) >= int(filters.get("min_open_positions", 1)),
-        "no_live_open_positions",
-    )
-    require(
-        int(open_metrics["open_positions_live"]) <= int(filters.get("max_open_positions", 4)),
-        "too_many_open_positions",
-    )
-    max_open_horizon = filters.get("max_open_position_horizon_days")
-    if max_open_horizon is not None and open_metrics["max_open_horizon_hours"] is not None:
-        require(
-            float(open_metrics["max_open_horizon_hours"]) <= float(max_open_horizon) * 24.0,
-            "long_open_position",
-        )
     max_hold = filters.get("max_median_hold_hours")
     if max_hold is not None:
         require(
@@ -780,6 +847,12 @@ def main() -> int:
     started = time.monotonic()
     client = ApiClient(config)
     candidates = discover_candidates(client, config)
+    if config.get("recent_trader_discovery", {}).get("enabled", True):
+        merged = {row["address"]: row for row in candidates}
+        for row in discover_recent_traders(client, config):
+            merged.setdefault(row["address"], row)
+        candidates = sorted(merged.values(), key=lambda row: float(row.get("discovery_win_sum") or 0), reverse=True)
+        candidates = candidates[: int(config.get("max_candidates", 1200))]
     print(f"Discovered {len(candidates)} candidates", flush=True)
 
     evaluated = []

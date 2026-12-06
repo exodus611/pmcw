@@ -19,7 +19,7 @@
     "week"
   ],
   "discovery_limit_per_board": 500,
-  "max_candidates": 600,
+  "max_candidates": 1200,
   "max_watchlist": 5,
   "watchlist_policy": {
     "grace_days": 10,
@@ -71,5 +71,14 @@
     "latest_markets": 3,
     "max_spread": 0.03,
     "min_depth_2c_usdc": 1000.0
+  },
+  "recent_trader_discovery": {
+    "enabled": true,
+    "pages": 5,
+    "limit": 500,
+    "min_trade_usdc": 1000,
+    "min_buys": 3,
+    "min_volume_usdc": 10000,
+    "max_candidates": 800
   }
 }
