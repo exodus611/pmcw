@@ -56,3 +56,34 @@ def test_missing_observation_is_not_a_failure():
 def test_new_wallets_are_rate_limited():
     rows = stabilize_watchlist([wallet(str(i), 90 - i) for i in range(5)], previous(), CONFIG, NOW)
     assert len(rows) == 2
+
+
+def test_structural_filter_removes_wallet_without_grace():
+    old = wallet("old", 90)
+    fresh = wallet("old", 89, False)
+    fresh["failed_reasons"] = ["too_many_open_positions"]
+    config = {"max_watchlist": 5, "watchlist_policy": {"hard_filter_codes": ["too_many_open_positions"]}}
+    rows = stabilize_watchlist([fresh, wallet("new", 80)], {"wallets": [old]}, config, NOW)
+    assert "old" not in {r["address"] for r in rows}
+    assert "new" in {r["address"] for r in rows}
+
+
+def test_open_position_metrics_ignore_expired():
+    from scanner import fetch_open_position_metrics
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=2)).isoformat()
+    past = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).isoformat()
+
+    class Client:
+        def api(self, endpoint, params):
+            assert endpoint == "positions"
+            return {"data": [
+                {"end_date": future, "current_value": 100},
+                {"end_date": past, "current_value": 50},
+            ], "next_cursor": None}
+
+    metrics = fetch_open_position_metrics(Client(), "0xabc")
+    assert metrics["open_positions_api"] == 2
+    assert metrics["open_positions_live"] == 1
+    assert metrics["open_positions_expired"] == 1
+    assert metrics["open_positions_value_usd"] == 100
+    assert 47 < metrics["max_open_horizon_hours"] < 49

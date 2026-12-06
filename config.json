@@ -19,13 +19,19 @@
     "week"
   ],
   "discovery_limit_per_board": 100,
-  "max_candidates": 120,
+  "max_candidates": 300,
   "max_watchlist": 5,
   "watchlist_policy": {
     "grace_days": 10,
     "replacement_min_score_gain": 5.0,
     "replacement_min_relative_gain_pct": 10.0,
-    "max_new_per_run": 2
+    "max_new_per_run": 2,
+    "hard_filter_codes": [
+      "too_many_open_positions",
+      "long_open_position",
+      "holding_period_too_long",
+      "no_live_open_positions"
+    ]
   },
   "concurrency": 4,
   "request_timeout_seconds": 25,
@@ -50,7 +56,11 @@
     "min_median_hold_hours": 1.0,
     "max_fills_per_hour": 30.0,
     "max_last_trade_age_hours": 72.0,
-    "min_score": 70.0
+    "min_score": 70.0,
+    "min_open_positions": 1,
+    "max_open_positions": 4,
+    "max_open_position_horizon_days": 7,
+    "max_median_hold_hours": 168
   },
   "sample": {
     "trades_limit": 300,

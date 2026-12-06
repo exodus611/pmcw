@@ -289,6 +289,59 @@ def orderbook_metrics(client: ApiClient, trades: List[Dict[str, Any]], cfg: Dict
     return result
 
 
+
+def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, Any]:
+    """Все открытые позиции: отсекаем истёкшие и считаем реальный горизонт."""
+    rows: List[Dict[str, Any]] = []
+    cursor = None
+    for _ in range(20):
+        params = {
+            "user": address,
+            "status": "OPEN",
+            "limit": 500,
+            "include_archived": "true",
+        }
+        if cursor:
+            params["cursor"] = cursor
+        payload = client.api("positions", params)
+        rows.extend(payload.get("data") or [])
+        cursor = payload.get("next_cursor")
+        if not cursor:
+            break
+
+    now = now_ts()
+    horizons = []
+    live_value = 0.0
+    expired = 0
+    for row in rows:
+        end = row.get("end_date") or row.get("endDate")
+        if not end:
+            expired += 1
+            continue
+        try:
+            end_dt = dt.datetime.fromisoformat(str(end).replace("Z", "+00:00"))
+            if end_dt.tzinfo is None:
+                end_dt = end_dt.replace(tzinfo=UTC)
+            hours = (end_dt.timestamp() - now) / 3600.0
+        except (TypeError, ValueError):
+            expired += 1
+            continue
+        if hours > 0:
+            horizons.append(hours)
+            live_value += float(row.get("current_value") or 0.0)
+        else:
+            expired += 1
+
+    return {
+        "open_positions_api": len(rows),
+        "open_positions_live": len(horizons),
+        "open_positions_expired": expired,
+        "open_positions_value_usd": round(live_value, 2),
+        "median_open_horizon_hours": round(median(horizons), 2) if horizons else None,
+        "max_open_horizon_hours": round(max(horizons), 2) if horizons else None,
+        "min_open_horizon_hours": round(min(horizons), 2) if horizons else None,
+    }
+
 def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dict[str, Any]) -> Dict[str, Any]:
     address = candidate["address"]
     filters = config["filters"]
@@ -329,6 +382,8 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         ).get("data", [])
         or []
     )
+
+    open_metrics = fetch_open_position_metrics(client, address)
 
     realized = fnum(pnl.get("realized_pnl"))
     volume = fnum(pnl.get("volume_usdc"))
@@ -423,6 +478,26 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         last_trade_age_hours is not None and last_trade_age_hours <= float(filters["max_last_trade_age_hours"]),
         "stale_wallet",
     )
+    require(
+        int(open_metrics["open_positions_live"]) >= int(filters.get("min_open_positions", 1)),
+        "no_live_open_positions",
+    )
+    require(
+        int(open_metrics["open_positions_live"]) <= int(filters.get("max_open_positions", 4)),
+        "too_many_open_positions",
+    )
+    max_open_horizon = filters.get("max_open_position_horizon_days")
+    if max_open_horizon is not None and open_metrics["max_open_horizon_hours"] is not None:
+        require(
+            float(open_metrics["max_open_horizon_hours"]) <= float(max_open_horizon) * 24.0,
+            "long_open_position",
+        )
+    max_hold = filters.get("max_median_hold_hours")
+    if max_hold is not None:
+        require(
+            median_hold_hours is not None and median_hold_hours <= float(max_hold),
+            "holding_period_too_long",
+        )
     if book.get("median_spread") is not None:
         require(
             book["median_spread"] <= float(config["orderbook_check"]["max_spread"]),
@@ -511,6 +586,7 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             "fills_per_hour": round(fills_per_hour, 2) if fills_per_hour is not None else None,
             "last_trade_age_hours": round(last_trade_age_hours, 2) if last_trade_age_hours is not None else None,
             "median_hold_hours": round(median_hold_hours, 2) if median_hold_hours is not None else None,
+            **open_metrics,
             **book,
         },
     }
@@ -538,6 +614,7 @@ def stabilize_watchlist(
     min_gain = max(0.1, float(policy.get("replacement_min_score_gain", 5.0)))
     min_relative = max(0.0, float(policy.get("replacement_min_relative_gain_pct", 10.0))) / 100.0
     max_changes = max(1, int(policy.get("max_new_per_run", 2)))
+    hard_filter_codes = set(policy.get("hard_filter_codes") or [])
 
     current = {}
     for row in (previous or {}).get("wallets", []):
@@ -567,6 +644,10 @@ def stabilize_watchlist(
             consecutive_failed_scans=failed_scans,
             failed_reasons=fresh.get("failed_reasons") or [],
         )
+        if any(code in hard_filter_codes for code in (fresh.get("failed_reasons") or [])):
+            # Структурное несоответствие (сотни позиций/долгий срок) не лечится
+            # ожиданием: такой кошелёк убираем сразу, без grace period.
+            continue
         try:
             grace_started = dt.datetime.fromisoformat(str(grace_since).replace("Z", "+00:00")).timestamp()
         except (TypeError, ValueError):
