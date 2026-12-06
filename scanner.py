@@ -586,12 +586,18 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         + 0.30 * clip01(trade_count / 5000.0)
         + 0.30 * clip01(age_days / 365.0)
     )
+    # Предпочитаем частые короткие циклы: рост до 12 заполнений/час и
+    # удержание 12–72 часа. Долгие позиции ближе к 7 дням теряют баллы.
+    hold = median_hold_hours or 0.0
+    hold_score = clip01(min(hold, 72.0) / 12.0) * (1.0 - clip01((hold - 72.0) / 96.0))
+    frequency_score = clip01((fills_per_hour or 0.0) / 12.0)
     copy_score = (
-        0.25 * (1.0 - clip01((short_market_share or 1.0) / 0.5))
-        + 0.20 * (1.0 - clip01((both_outcome_ratio or 1.0) / 0.5))
-        + 0.20 * (1.0 - clip01((maker_share or 1.0) / 0.8))
-        + 0.20 * clip01((median_hold_hours or 0.0) / 24.0)
-        + 0.15 * (1.0 if last_trade_age_hours is not None and last_trade_age_hours <= 72 else 0.0)
+        0.20 * (1.0 - clip01((short_market_share or 1.0) / 0.5))
+        + 0.15 * (1.0 - clip01((both_outcome_ratio or 1.0) / 0.5))
+        + 0.15 * (1.0 - clip01((maker_share or 1.0) / 0.8))
+        + 0.20 * hold_score
+        + 0.20 * frequency_score
+        + 0.10 * (1.0 if last_trade_age_hours is not None and last_trade_age_hours <= 72 else 0.0)
     )
     risk_score = (
         0.40 * (1.0 - clip01((top1_share or 1.0) / 0.5))
@@ -783,10 +789,20 @@ def write_outputs(
     }
     (output_dir / "watchlist.json").write_text(json.dumps(watchlist, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    hard_codes = set((config.get("watchlist_policy") or {}).get("hard_filter_codes") or [])
+    near_misses = [
+        x for x in sorted(evaluated, key=lambda z: z["score"], reverse=True)
+        if not x["passed"] and not (set(x["failed_reasons"]) & hard_codes)
+    ][:50]
+    source_counts = collections.Counter(
+        (x.get("discovery") or {}).get("source") or "leaderboard" for x in evaluated
+    )
+    stats["discovery_sources"] = dict(source_counts)
     scan_stats = {
         "generated_at": iso_utc(),
         "stats": stats,
         "filters": config["filters"],
+        "near_misses": near_misses,
         "rejected": [
             {
                 "address": x["address"],

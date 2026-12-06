@@ -19,7 +19,7 @@
     "week"
   ],
   "discovery_limit_per_board": 500,
-  "max_candidates": 1200,
+  "max_candidates": 3000,
   "max_watchlist": 5,
   "watchlist_policy": {
     "grace_days": 10,
@@ -40,12 +40,12 @@
   "min_repeated_wins": 3,
   "max_best_win_share_of_wins": 0.7,
   "filters": {
-    "min_age_days": 120,
-    "min_realized_pnl_usdc": 10000,
-    "min_volume_usdc": 100000,
-    "min_markets": 100,
-    "min_trade_count": 500,
-    "min_all_time_rank": 1000,
+    "min_age_days": 60,
+    "min_realized_pnl_usdc": 5000,
+    "min_volume_usdc": 50000,
+    "min_markets": 50,
+    "min_trade_count": 300,
+    "min_all_time_rank": 1,
     "require_month_pnl_positive": true,
     "require_ex_best_positive": true,
     "max_top1_share": 0.5,
@@ -54,9 +54,9 @@
     "max_both_outcome_ratio": 0.35,
     "max_maker_share": 0.7,
     "min_median_hold_hours": 1.0,
-    "max_fills_per_hour": 30.0,
-    "max_last_trade_age_hours": 72.0,
-    "min_score": 70.0,
+    "max_fills_per_hour": 120.0,
+    "max_last_trade_age_hours": 48.0,
+    "min_score": 60.0,
     "min_open_positions": 1,
     "max_open_positions": 4,
     "max_open_position_horizon_days": 7,
@@ -74,11 +74,11 @@
   },
   "recent_trader_discovery": {
     "enabled": true,
-    "pages": 5,
+    "pages": 20,
     "limit": 500,
-    "min_trade_usdc": 1000,
-    "min_buys": 3,
-    "min_volume_usdc": 10000,
-    "max_candidates": 800
+    "min_trade_usdc": 250,
+    "min_buys": 5,
+    "min_volume_usdc": 5000,
+    "max_candidates": 2500
   }
 }
