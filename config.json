@@ -18,7 +18,7 @@
     "month",
     "week"
   ],
-  "discovery_limit_per_board": 500,
+  "discovery_limit_per_board": 1000,
   "max_candidates": 3000,
   "max_watchlist": 5,
   "watchlist_policy": {
@@ -40,7 +40,7 @@
   "min_repeated_wins": 3,
   "max_best_win_share_of_wins": 0.7,
   "filters": {
-    "min_age_days": 60,
+    "min_age_days": 30,
     "min_realized_pnl_usdc": 5000,
     "min_volume_usdc": 50000,
     "min_markets": 50,
