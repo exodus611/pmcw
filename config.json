@@ -32,7 +32,11 @@
       "holding_period_too_long",
       "no_live_open_positions",
       "blocked_address",
-      "high_drawdown"
+      "high_drawdown",
+      "spread_too_wide",
+      "depth_too_low",
+      "orderbook_unavailable",
+      "too_high_frequency"
     ]
   },
   "concurrency": 4,
@@ -42,7 +46,7 @@
   "min_repeated_wins": 3,
   "max_best_win_share_of_wins": 0.7,
   "filters": {
-    "min_age_days": 90,
+    "min_age_days": 45,
     "min_realized_pnl_usdc": 5000,
     "min_volume_usdc": 50000,
     "min_markets": 50,
