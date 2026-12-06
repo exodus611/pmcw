@@ -387,6 +387,51 @@ def drawdown_from_points(points: List[Dict[str, Any]]) -> tuple[Optional[float],
 
 
 
+
+def fetch_copy_performance_blocks(config: Dict[str, Any]) -> tuple[Dict[str, str], Optional[str]]:
+    """Блокируем кошельки по реальному paper/L2 результату копий.
+
+    Lifetime-метрики источника не видят разницу между его удержанием убытка
+    и нашим стопом. Поэтому отрицательная доходность уже закрытых копий
+    является самостоятельным жёстким фильтром.
+    """
+    cfg = config.get("copy_performance_feedback") or {}
+    if not cfg.get("enabled"):
+        return {}, None
+    url = str(cfg.get("state_url") or "").strip()
+    if not url:
+        return {}, "copy_performance_feedback.state_url is empty"
+    try:
+        response = requests.get(
+            url,
+            headers={"User-Agent": "pmcw-scanner/1.0", "Accept": "application/json"},
+            timeout=float(cfg.get("request_timeout_seconds", 15)),
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        return {}, f"copy performance unavailable: {exc}"
+
+    pmcw = payload.get("pmcw") or {}
+    rows = list(pmcw.get("wallets") or []) + list(pmcw.get("retired_wallets") or [])
+    min_closed = int(cfg.get("min_closed_copies", 5))
+    clip_usd = float(cfg.get("clip_usd", 10.0))
+    max_return = float(cfg.get("max_return_pct", -0.10))
+    blocked: Dict[str, str] = {}
+    for row in rows:
+        address = str(row.get("address") or "").lower()
+        closed = int(fnum(row.get("bot_closed_count")) or 0)
+        pnl = fnum(row.get("bot_pnl_usd"))
+        if not address or closed < min_closed or pnl is None or clip_usd <= 0:
+            continue
+        return_pct = pnl / (closed * clip_usd)
+        if return_pct <= max_return:
+            blocked[address] = (
+                f"Poor PMCW paper/L2 copy performance: {closed} closed copies, "
+                f"PnL ${pnl:.2f}, return {return_pct:.1%}"
+            )
+    return blocked, None
+
 def closed_position_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     """Качество закрытых сделок, а не только суммарный PnL кошелька."""
     pnls = []
@@ -1056,6 +1101,11 @@ def main() -> int:
     if args.periods:
         config["periods"] = [x.strip() for x in args.periods.split(",") if x.strip()]
 
+    feedback_blocks, feedback_error = fetch_copy_performance_blocks(config)
+    blocked_addresses = dict(config.get("blocked_addresses") or {})
+    blocked_addresses.update(feedback_blocks)
+    config["blocked_addresses"] = blocked_addresses
+
     previous = None
     if args.previous_watchlist:
         previous_path = Path(args.previous_watchlist)
@@ -1121,6 +1171,11 @@ def main() -> int:
         "failed_requests": len(failures),
         "api_requests": client.request_count,
         "duration_seconds": round(time.monotonic() - started, 1),
+        "copy_performance_feedback": {
+            "dynamic_blocked_count": len(feedback_blocks),
+            "dynamic_blocked_addresses": sorted(feedback_blocks),
+            "error": feedback_error,
+        },
     }
     write_outputs(Path(args.output_dir), evaluated, stats, config, previous=previous)
     print(json.dumps(stats, ensure_ascii=False), flush=True)

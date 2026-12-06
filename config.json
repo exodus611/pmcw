@@ -107,5 +107,13 @@
   },
   "blocked_addresses": {
     "0x13d95965cda650390fce572d53da417368b49d81": "Poor PMCW paper copy performance on 2026-12-06: 1 win / 4 losses, -$26.29"
+  },
+  "copy_performance_feedback": {
+    "enabled": true,
+    "state_url": "https://polyquant-autopilot-production.up.railway.app/api/state",
+    "request_timeout_seconds": 15,
+    "min_closed_copies": 5,
+    "clip_usd": 10.0,
+    "max_return_pct": -0.1
   }
 }

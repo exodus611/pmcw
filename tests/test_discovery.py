@@ -94,3 +94,39 @@ def test_blocked_wallet_is_rejected_without_api_calls():
     assert result["passed"] is False
     assert result["failed_reasons"] == ["blocked_address"]
     assert result["blocked_reason"] == "poor paper copy results"
+
+
+def test_copy_performance_feedback_blocks_only_sustained_losers(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                "pmcw": {
+                    "wallets": [
+                        {"address": "0x" + "a" * 40, "bot_closed_count": 5, "bot_pnl_usd": -6.0},
+                        {"address": "0x" + "b" * 40, "bot_closed_count": 1, "bot_pnl_usd": -6.0},
+                        {"address": "0x" + "c" * 40, "bot_closed_count": 8, "bot_pnl_usd": 2.0},
+                    ],
+                    "retired_wallets": [
+                        {"address": "0x" + "d" * 40, "bot_closed_count": 5, "bot_pnl_usd": -26.29},
+                    ],
+                }
+            }
+
+    monkeypatch.setattr(scanner.requests, "get", lambda *args, **kwargs: Response())
+    blocked, error = scanner.fetch_copy_performance_blocks(
+        {
+            "copy_performance_feedback": {
+                "enabled": True,
+                "state_url": "https://example.invalid/state",
+                "min_closed_copies": 5,
+                "clip_usd": 10.0,
+                "max_return_pct": -0.10,
+            }
+        }
+    )
+    assert error is None
+    assert set(blocked) == {"0x" + "a" * 40, "0x" + "d" * 40}
+    assert "return -12.0%" in blocked["0x" + "a" * 40]
