@@ -267,6 +267,92 @@ def discover_recent_traders(client: ApiClient, config: Dict[str, Any]) -> List[D
     out.sort(key=lambda row: row["discovery_win_sum"], reverse=True)
     return out[: int(cfg.get("max_candidates", 800))]
 
+
+def discover_short_horizon_traders(client: ApiClient, config: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Кошельки из активных рынков, которые истекают в ближайшие 7 дней.
+
+    Gamma отдаёт ликвидные короткие рынки, Data API — их свежие сделки. Такой
+    discovery напрямую ищет трейдеров с коротким горизонтом, а не только крупных
+    победителей старого leaderboard.
+    """
+    cfg = config.get("short_horizon_discovery") or {}
+    gamma_base = config.get("gamma_base", "https://gamma-api.polymarket.com").rstrip("/")
+    now = now_ts()
+    markets: List[Dict[str, Any]] = []
+    for page in range(int(cfg.get("pages", 2))):
+        params = {
+            "end_date_min": iso_utc(now),
+            "end_date_max": iso_utc(now + int(float(cfg.get("horizon_days", 7)) * 86400)),
+            "closed": "false",
+            "active": "true",
+            "limit": int(cfg.get("markets_limit", 300)),
+            "offset": page * int(cfg.get("markets_limit", 300)),
+            "order": str(cfg.get("order", "volume24hr")),
+            "ascending": "false",
+        }
+        try:
+            payload = client.get(f"{gamma_base}/markets", params)
+        except Exception as exc:
+            print(f"[short-discover] markets page {page}: {exc}", file=sys.stderr)
+            break
+        if not isinstance(payload, list):
+            break
+        markets.extend(payload)
+        if len(payload) < int(cfg.get("markets_limit", 300)):
+            break
+
+    aggregate = collections.defaultdict(
+        lambda: {"buys": 0, "volume": 0.0, "markets": set(), "names": set()}
+    )
+    for market in markets:
+        condition = market.get("conditionId") or market.get("condition_id")
+        if not condition:
+            continue
+        try:
+            payload = client.api(
+                "trades",
+                {
+                    "condition": condition,
+                    "taker_only": "true",
+                    "limit": int(cfg.get("trades_per_market", 100)),
+                },
+            )
+        except Exception as exc:
+            print(f"[short-discover] trades {condition[:10]}: {exc}", file=sys.stderr)
+            continue
+        for row in payload.get("data") or []:
+            if row.get("side") != "BUY":
+                continue
+            wallet = row.get("proxy_wallet")
+            if not wallet:
+                continue
+            usdc = (fnum(row.get("size")) or 0.0) * (fnum(row.get("price")) or 0.0)
+            item = aggregate[wallet]
+            item["buys"] += 1
+            item["volume"] += usdc
+            item["markets"].add(condition)
+            if row.get("name"):
+                item["names"].add(row["name"])
+
+    out = []
+    for wallet, item in aggregate.items():
+        if (
+            item["buys"] < int(cfg.get("min_buys", 5))
+            or len(item["markets"]) < int(cfg.get("min_markets", 2))
+            or item["volume"] < float(cfg.get("min_volume_usdc", 5000))
+        ):
+            continue
+        out.append({
+            "address": wallet,
+            "names": sorted(item["names"]),
+            "discovery_source": "short_horizon_markets",
+            "discovery_buys": item["buys"],
+            "discovery_markets": len(item["markets"]),
+            "discovery_win_sum": round(item["volume"], 2),
+        })
+    out.sort(key=lambda row: row["discovery_win_sum"], reverse=True)
+    return out[: int(cfg.get("max_candidates", 1500))]
+
 def pnl_window(points: List[Dict[str, Any]], days: int) -> Optional[float]:
     if not points:
         return None
@@ -426,6 +512,7 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
                 "periods": candidate.get("discovery_periods"),
                 "categories": candidate.get("discovery_categories"),
                 "buys": candidate.get("discovery_buys"),
+                "markets": candidate.get("discovery_markets"),
                 "source": candidate.get("discovery_source"),
             },
             "stats": {},
@@ -630,6 +717,9 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             "best_win_usdc": candidate.get("discovery_best_win"),
             "periods": candidate.get("discovery_periods"),
             "categories": candidate.get("discovery_categories"),
+            "buys": candidate.get("discovery_buys"),
+            "markets": candidate.get("discovery_markets"),
+            "source": candidate.get("discovery_source"),
         },
         "stats": {
             "age_days": round(age_days, 1),
@@ -863,12 +953,28 @@ def main() -> int:
     started = time.monotonic()
     client = ApiClient(config)
     candidates = discover_candidates(client, config)
+    merged = {row["address"]: row for row in candidates}
     if config.get("recent_trader_discovery", {}).get("enabled", True):
-        merged = {row["address"]: row for row in candidates}
         for row in discover_recent_traders(client, config):
             merged.setdefault(row["address"], row)
-        candidates = sorted(merged.values(), key=lambda row: float(row.get("discovery_win_sum") or 0), reverse=True)
-        candidates = candidates[: int(config.get("max_candidates", 1200))]
+    if config.get("short_horizon_discovery", {}).get("enabled", True):
+        for row in discover_short_horizon_traders(client, config):
+            existing = merged.get(row["address"])
+            if existing is None:
+                merged[row["address"]] = row
+            else:
+                existing["discovery_source"] = "short_horizon_markets"
+                existing["discovery_buys"] = row.get("discovery_buys")
+                existing["discovery_markets"] = row.get("discovery_markets")
+    candidates = sorted(
+        merged.values(),
+        key=lambda row: (
+            1 if row.get("discovery_source") == "short_horizon_markets" else 0,
+            float(row.get("discovery_win_sum") or 0),
+        ),
+        reverse=True,
+    )
+    candidates = candidates[: int(config.get("max_candidates", 3000))]
     print(f"Discovered {len(candidates)} candidates", flush=True)
 
     evaluated = []

@@ -74,11 +74,24 @@
   },
   "recent_trader_discovery": {
     "enabled": true,
-    "pages": 20,
+    "pages": 10,
     "limit": 500,
     "min_trade_usdc": 250,
     "min_buys": 5,
     "min_volume_usdc": 5000,
     "max_candidates": 2500
+  },
+  "gamma_base": "https://gamma-api.polymarket.com",
+  "short_horizon_discovery": {
+    "enabled": true,
+    "pages": 2,
+    "markets_limit": 300,
+    "horizon_days": 7,
+    "order": "volume24hr",
+    "trades_per_market": 100,
+    "min_buys": 5,
+    "min_markets": 2,
+    "min_volume_usdc": 5000,
+    "max_candidates": 1500
   }
 }
