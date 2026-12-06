@@ -84,7 +84,7 @@
   "gamma_base": "https://gamma-api.polymarket.com",
   "short_horizon_discovery": {
     "enabled": true,
-    "pages": 2,
+    "pages": 4,
     "markets_limit": 500,
     "horizon_days": 7,
     "order": "volume24hr",
