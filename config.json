@@ -85,13 +85,13 @@
   "short_horizon_discovery": {
     "enabled": true,
     "pages": 2,
-    "markets_limit": 300,
+    "markets_limit": 500,
     "horizon_days": 7,
     "order": "volume24hr",
     "trades_per_market": 100,
-    "min_buys": 5,
-    "min_markets": 2,
-    "min_volume_usdc": 5000,
-    "max_candidates": 1500
+    "min_buys": 3,
+    "min_markets": 1,
+    "min_volume_usdc": 1000,
+    "max_candidates": 2500
   }
 }
