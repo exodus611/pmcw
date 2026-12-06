@@ -1056,10 +1056,26 @@ def main() -> int:
     if args.periods:
         config["periods"] = [x.strip() for x in args.periods.split(",") if x.strip()]
 
+    previous = None
+    if args.previous_watchlist:
+        previous_path = Path(args.previous_watchlist)
+        if previous_path.exists():
+            previous = json.loads(previous_path.read_text(encoding="utf-8"))
+
     started = time.monotonic()
     client = ApiClient(config)
     candidates = discover_candidates(client, config)
     merged = {row["address"]: row for row in candidates}
+    # Активные кошельки должны перепроверяться каждый прогон, даже если в этот
+    # день они не попали в discovery. Иначе старый snapshot может жить вечно.
+    for old in (previous or {}).get("wallets", []):
+        address = str(old.get("address") or "").lower()
+        if address and address not in merged:
+            merged[address] = {
+                "address": address,
+                "names": [old.get("name")] if old.get("name") else [],
+                "discovery_source": "previous_watchlist",
+            }
     if config.get("recent_trader_discovery", {}).get("enabled", True):
         for row in discover_recent_traders(client, config):
             merged.setdefault(row["address"], row)
@@ -1106,11 +1122,6 @@ def main() -> int:
         "api_requests": client.request_count,
         "duration_seconds": round(time.monotonic() - started, 1),
     }
-    previous = None
-    if args.previous_watchlist:
-        previous_path = Path(args.previous_watchlist)
-        if previous_path.exists():
-            previous = json.loads(previous_path.read_text(encoding="utf-8"))
     write_outputs(Path(args.output_dir), evaluated, stats, config, previous=previous)
     print(json.dumps(stats, ensure_ascii=False), flush=True)
     return 0

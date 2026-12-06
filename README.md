@@ -111,6 +111,10 @@ The file contains only wallets that passed the filters, with score, PnL, rank, h
 - Discovery combines three sources: repeated PnL leaderboard wins, recent large BUY flow, and wallets trading liquid Gamma markets that end within the next 7 days.
 - До 3000 кандидатов за прогон; структурные нарушения отсекаются до тяжёлых проверок.
 - Скоринг предпочитает частые короткие циклы: рост до 12 заполнений/час и удержание 12–72 часа.
+- Дополнительно проверяются последние CLOSED-позиции: win rate, profit factor, медианный PnL сделки и размер выборки.
+- Максимальная просадка — 50%, минимальный возраст истории — 90 дней; текущий стакан должен иметь спред ≤2¢ и глубину ≥$1000 в пределах 2¢.
+- Активные кошельки из предыдущего watchlist принудительно перепроверяются каждый прогон, даже если не попали в discovery.
+- `blocked_addresses` позволяет немедленно снять кошелёк после плохого paper/L2 результата; такие адреса не получают новых сигналов.
 
 
 `scan_stats.json` с причинами отклонения, счётчиками источников discovery и полными
