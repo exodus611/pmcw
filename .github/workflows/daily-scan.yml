@@ -49,6 +49,14 @@ jobs:
           PRIVATE_WATCHLIST_PATH: watchlist.json
         run: python publish_to_private_repo.py .scan-output/watchlist.json
 
+      - name: Publish scan diagnostics to private repository
+        env:
+          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
+          PRIVATE_BRANCH: main
+          PRIVATE_WATCHLIST_PATH: scan_stats.json
+        run: python publish_to_private_repo.py .scan-output/scan_stats.json
+
       - name: Remove temporary output
         if: always()
         run: rm -rf .scan-output

@@ -109,3 +109,7 @@ The file contains only wallets that passed the filters, with score, PnL, rank, h
   `holding_period_too_long`, `no_live_open_positions`) удаляют кошелёк сразу,
   без grace period. Grace остаётся только для ухудшения прибыльности.
 - Для поиска проверяется до 300 кандидатов за прогон.
+
+
+`scan_stats.json` с причинами отклонения также публикуется в приватный репозиторий.
+В публичный репозиторий и артефакты Actions он не попадает.
