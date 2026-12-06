@@ -57,3 +57,40 @@ def test_short_horizon_discovery_requires_repeated_buys_across_markets():
     assert client.market_calls[0][0] == "https://gamma.example/markets"
     assert client.market_calls[0][1]["closed"] == "false"
     assert len(client.trade_calls) == 2
+
+
+def test_closed_position_metrics_measure_trade_quality():
+    rows = [
+        {"realized_pnl": 100},
+        {"realized_pnl": -50},
+        {"total_pnl": 25},
+        {"realized_pnl": -25},
+        {"realized_pnl": None},
+    ]
+    metrics = scanner.closed_position_metrics(rows)
+    assert metrics["closed_sample_size"] == 4
+    assert metrics["closed_win_rate"] == 0.5
+    assert metrics["avg_closed_pnl_usd"] == 12.5
+    assert metrics["median_closed_pnl_usd"] == 0.0
+    assert metrics["profit_factor"] == 1.67
+    assert metrics["gross_win_usd"] == 125.0
+    assert metrics["gross_loss_usd"] == 75.0
+
+
+def test_blocked_wallet_is_rejected_without_api_calls():
+    class NoCalls:
+        def api(self, *args, **kwargs):
+            raise AssertionError("blocked wallet must not be scanned")
+
+    address = "0x" + "d" * 40
+    result = scanner.evaluate_candidate(
+        NoCalls(),
+        {"address": address, "names": ["bad"]},
+        {
+            "filters": {},
+            "blocked_addresses": {address: "poor paper copy results"},
+        },
+    )
+    assert result["passed"] is False
+    assert result["failed_reasons"] == ["blocked_address"]
+    assert result["blocked_reason"] == "poor paper copy results"

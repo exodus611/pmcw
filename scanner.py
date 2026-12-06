@@ -386,6 +386,40 @@ def drawdown_from_points(points: List[Dict[str, Any]]) -> tuple[Optional[float],
     return round(max_dd, 2), round(max_dd_pct, 4)
 
 
+
+def closed_position_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Качество закрытых сделок, а не только суммарный PnL кошелька."""
+    pnls = []
+    for row in rows:
+        value = fnum(row.get("realized_pnl"))
+        if value is None:
+            value = fnum(row.get("total_pnl"))
+        if value is not None and math.isfinite(value):
+            pnls.append(value)
+    if not pnls:
+        return {
+            "closed_sample_size": 0,
+            "closed_win_rate": None,
+            "avg_closed_pnl_usd": None,
+            "median_closed_pnl_usd": None,
+            "profit_factor": None,
+            "gross_win_usd": 0.0,
+            "gross_loss_usd": 0.0,
+        }
+    wins = [value for value in pnls if value > 0]
+    losses = [value for value in pnls if value < 0]
+    gross_win = sum(wins)
+    gross_loss = abs(sum(losses))
+    return {
+        "closed_sample_size": len(pnls),
+        "closed_win_rate": round(len(wins) / len(pnls), 4),
+        "avg_closed_pnl_usd": round(sum(pnls) / len(pnls), 2),
+        "median_closed_pnl_usd": round(median(pnls), 2),
+        "profit_factor": round(gross_win / gross_loss, 2) if gross_loss else (99.0 if gross_win else 0.0),
+        "gross_win_usd": round(gross_win, 2),
+        "gross_loss_usd": round(gross_loss, 2),
+    }
+
 def orderbook_metrics(client: ApiClient, trades: List[Dict[str, Any]], cfg: Dict[str, Any]) -> Dict[str, Any]:
     if not cfg.get("enabled"):
         return {}
@@ -485,6 +519,31 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
     sample = config.get("sample", {})
     trades_limit = int(sample.get("trades_limit", 300))
     positions_limit = int(sample.get("positions_limit", 100))
+
+    blocked_reason = (config.get("blocked_addresses") or {}).get(address.lower())
+    if blocked_reason:
+        name = (candidate.get("names") or [address[:10]])[0]
+        return {
+            "address": address,
+            "name": name,
+            "profile_url": f"https://polymarket.com/profile/{address}",
+            "passed": False,
+            "score": 0.0,
+            "failed_reasons": ["blocked_address"],
+            "blocked_reason": blocked_reason,
+            "discovery": {
+                "wins": candidate.get("discovery_wins"),
+                "win_sum_usdc": candidate.get("discovery_win_sum"),
+                "best_win_usdc": candidate.get("discovery_best_win"),
+                "periods": candidate.get("discovery_periods"),
+                "categories": candidate.get("discovery_categories"),
+                "buys": candidate.get("discovery_buys"),
+                "markets": candidate.get("discovery_markets"),
+                "source": candidate.get("discovery_source"),
+            },
+            "stats": {},
+            "copyability": {},
+        }
 
     open_metrics = fetch_open_position_metrics(client, address)
     early_failed = []
@@ -603,6 +662,7 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         if first and last and last >= first:
             holds.append((last - first) / 3600)
     median_hold_hours = median(holds)
+    closed_metrics = closed_position_metrics(closed_positions)
 
     max_drawdown, max_drawdown_pct = drawdown_from_points(pnl_points)
     book = orderbook_metrics(client, taker_trades, config.get("orderbook_check", {}))
@@ -614,6 +674,37 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             failed.append(reason)
 
     require(age_days >= float(filters["min_age_days"]), "too_young")
+    max_drawdown_limit = filters.get("max_drawdown_pct")
+    if max_drawdown_limit is not None:
+        require(
+            max_drawdown_pct is not None and max_drawdown_pct <= float(max_drawdown_limit),
+            "high_drawdown",
+        )
+    require(
+        int(closed_metrics["closed_sample_size"]) >= int(filters.get("min_closed_sample_size", 30)),
+        "closed_sample_too_small",
+    )
+    min_win_rate = filters.get("min_closed_win_rate")
+    if min_win_rate is not None:
+        require(
+            closed_metrics["closed_win_rate"] is not None
+            and closed_metrics["closed_win_rate"] >= float(min_win_rate),
+            "low_closed_win_rate",
+        )
+    min_pf = filters.get("min_profit_factor")
+    if min_pf is not None:
+        require(
+            closed_metrics["profit_factor"] is not None
+            and closed_metrics["profit_factor"] >= float(min_pf),
+            "low_profit_factor",
+        )
+    min_median_pnl = filters.get("min_median_closed_pnl_usd")
+    if min_median_pnl is not None:
+        require(
+            closed_metrics["median_closed_pnl_usd"] is not None
+            and closed_metrics["median_closed_pnl_usd"] >= float(min_median_pnl),
+            "non_positive_median_trade",
+        )
     require(realized is not None and realized >= float(filters["min_realized_pnl_usdc"]), "low_pnl")
     require(volume is not None and volume >= float(filters["min_volume_usdc"]), "low_volume")
     require(markets >= int(filters["min_markets"]), "few_markets")
@@ -652,6 +743,8 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             median_hold_hours is not None and median_hold_hours <= float(max_hold),
             "holding_period_too_long",
         )
+    if config.get("orderbook_check", {}).get("enabled"):
+        require(int(book.get("checked_markets") or 0) >= 1, "orderbook_unavailable")
     if book.get("median_spread") is not None:
         require(
             book["median_spread"] <= float(config["orderbook_check"]["max_spread"]),
@@ -694,7 +787,19 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
     freshness_score = 0.60 * (1.0 if week_pnl is not None and week_pnl > 0 else 0.0) + 0.40 * (
         1.0 if last_trade_age_hours is not None and last_trade_age_hours <= 24 else 0.0
     )
-    score = 25 * edge_score + 20 * repeat_score + 30 * copy_score + 15 * risk_score + 10 * freshness_score
+    quality_score = (
+        0.40 * clip01((closed_metrics["closed_win_rate"] or 0.0) / 0.65)
+        + 0.30 * clip01((closed_metrics["profit_factor"] or 0.0) / 2.5)
+        + 0.30 * clip01(max(0.0, closed_metrics["median_closed_pnl_usd"] or 0.0) / 100.0)
+    )
+    score = (
+        20 * edge_score
+        + 15 * repeat_score
+        + 25 * copy_score
+        + 15 * risk_score
+        + 10 * freshness_score
+        + 15 * quality_score
+    )
 
     if not failed and score < float(filters.get("min_score", 0)):
         failed.append("low_score")
@@ -739,6 +844,7 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             "rebate_share": round(rebate_share, 4) if rebate_share is not None else None,
             "max_drawdown_usdc": max_drawdown,
             "max_drawdown_pct": max_drawdown_pct,
+            **closed_metrics,
         },
         "copyability": {
             "sample_trades": len(taker_trades),

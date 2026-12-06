@@ -30,7 +30,9 @@
       "too_many_open_positions",
       "long_open_position",
       "holding_period_too_long",
-      "no_live_open_positions"
+      "no_live_open_positions",
+      "blocked_address",
+      "high_drawdown"
     ]
   },
   "concurrency": 4,
@@ -40,7 +42,7 @@
   "min_repeated_wins": 3,
   "max_best_win_share_of_wins": 0.7,
   "filters": {
-    "min_age_days": 30,
+    "min_age_days": 90,
     "min_realized_pnl_usdc": 5000,
     "min_volume_usdc": 50000,
     "min_markets": 50,
@@ -56,20 +58,25 @@
     "min_median_hold_hours": 1.0,
     "max_fills_per_hour": 120.0,
     "max_last_trade_age_hours": 48.0,
-    "min_score": 60.0,
+    "min_score": 65.0,
     "min_open_positions": 1,
     "max_open_positions": 4,
     "max_open_position_horizon_days": 7,
-    "max_median_hold_hours": 168
+    "max_median_hold_hours": 168,
+    "max_drawdown_pct": 0.5,
+    "min_closed_sample_size": 30,
+    "min_closed_win_rate": 0.55,
+    "min_profit_factor": 1.2,
+    "min_median_closed_pnl_usd": 0.0
   },
   "sample": {
     "trades_limit": 300,
     "positions_limit": 100
   },
   "orderbook_check": {
-    "enabled": false,
+    "enabled": true,
     "latest_markets": 3,
-    "max_spread": 0.03,
+    "max_spread": 0.02,
     "min_depth_2c_usdc": 1000.0
   },
   "recent_trader_discovery": {
@@ -93,5 +100,8 @@
     "min_markets": 1,
     "min_volume_usdc": 1000,
     "max_candidates": 2500
+  },
+  "blocked_addresses": {
+    "0x13d95965cda650390fce572d53da417368b49d81": "Poor PMCW paper copy performance on 2026-12-06: 1 win / 4 losses, -$26.29"
   }
 }
