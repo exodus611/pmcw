@@ -108,8 +108,11 @@ The file contains only wallets that passed the filters, with score, PnL, rank, h
 - Структурные нарушения (`too_many_open_positions`, `long_open_position`,
   `holding_period_too_long`, `no_live_open_positions`) удаляют кошелёк сразу,
   без grace period. Grace остаётся только для ухудшения прибыльности.
-- Для поиска проверяется до 300 кандидатов за прогон.
+- Discovery combines three sources: repeated PnL leaderboard wins, recent large BUY flow, and wallets trading liquid Gamma markets that end within the next 7 days.
+- До 3000 кандидатов за прогон; структурные нарушения отсекаются до тяжёлых проверок.
+- Скоринг предпочитает частые короткие циклы: рост до 12 заполнений/час и удержание 12–72 часа.
 
 
-`scan_stats.json` с причинами отклонения также публикуется в приватный репозиторий.
-В публичный репозиторий и артефакты Actions он не попадает.
+`scan_stats.json` с причинами отклонения, счётчиками источников discovery и полными
+метриками ближайших near misses также публикуется в приватный репозиторий. В публичный
+репозиторий и артефакты Actions он не попадает.
