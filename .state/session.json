@@ -1,10 +1,10 @@
 {
   "block_version": "5.6",
   "repository": "exodus611/pmcw",
-  "branch": "main",
+  "branch": "agent-complete/main-2026-12-07T18-41-36Z",
   "phase": "working",
-  "updated_utc": "2026-12-07T18:41:32Z",
-  "next_action": "Пересобрать ветку ml/examples поверх этого main (6b0054f superseded, remote не удаляется), затем forward-fix в pmcw-private main; наблюдать Project memory check",
+  "updated_utc": "2026-12-07T18:41:39Z",
+  "next_action": "Ждать решения владельца о merge в main (запустит daily-scan, public /bin/bash) или влить со следующим кодовым изменением; выполнить forward-fix в pmcw-private",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "Forward-fix к 9a77f39: dirty_files больше не считает свёрнутые untracked dir/ грязными, когда их файлы staged (dirty_files=[]); T6 untracked-T0 регрессия red 6/1/0 → green 7/0/0; daily-scan не затрагивается",
-  "base": "9a77f39abe8284511ada77af7ba2f8b99e9b05a4",
+  "now": "Актуальная ветка ml/examples поверх исправленного main (заменяет superseded 6b0054f): 5 чистых примеров + ml/README v3-баннер; releasecheck 0 fail/0 warn, selftest 7/7",
+  "base": "31c661ee87ac5b14bf7d04c9754a26e02b902e90",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "31c661ee87ac5b14bf7d04c9754a26e02b902e90",
+      "updated_utc": "2026-12-07T18:41:32Z"
+    },
     {
       "sha": "9a77f39abe8284511ada77af7ba2f8b99e9b05a4",
       "updated_utc": "2026-12-07T18:34:01Z"
