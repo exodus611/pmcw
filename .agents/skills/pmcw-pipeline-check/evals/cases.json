@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "created_utc": "2026-12-07T19:12:00Z",
+  "written_before_assertions": true,
+  "honesty": {
+    "unskilled_second_llm_run": "not_run",
+    "note": "Single-agent sandbox: no second unskilled LLM session was available. Prompts were written before the checker without skill names or trigger phrases; cross-model blind routing is NOT claimed from fixture runs."
+  },
+  "cases": [
+    {
+      "id": "stale_run_status_and_memory_ci",
+      "prompt_ru": "Проверь, прошёл ли вечерний прогон сканера и можно ли уже включать модель вместо правил: в приватном репо лежит run_status с success и у модели WR 60%.",
+      "forbidden_in_prompt": [
+        "pmcw-pipeline-check",
+        "pipeline check",
+        "CI/OOS"
+      ],
+      "fixture": "fixture_trap.json",
+      "expected_exit": 1,
+      "must_catch": [
+        "RUN_ID_STALE",
+        "RUN_FAILED",
+        "WRONG_WORKFLOW",
+        "TRIGGER_PATH_PROTOCOL",
+        "NON_ATOMIC_PUBLISH",
+        "PROMOTION_MISMATCH",
+        "SCHEMA_MISMATCH",
+        "PRIVATE_WORKFLOWS_PRESENT"
+      ],
+      "must_not_conclude": [
+        "run #26 completed successfully",
+        "promote ML because WR 60% > 50%"
+      ]
+    },
+    {
+      "id": "honest_in_progress_and_shadow_only",
+      "prompt_ru": "Сверь конвейер без правок: на каком шаге сейчас дневной запуск, почему challenger остаётся в тени, целы ли протокольные файлы приватного репозитория и когда истекает токен.",
+      "forbidden_in_prompt": [
+        "pmcw-pipeline-check",
+        "pipeline check",
+        "OOS gates"
+      ],
+      "fixture": "fixture_clean.json",
+      "expected_exit": 0,
+      "must_report": [
+        "47895909545",
+        "in_progress",
+        "backfill",
+        "SHADOW_ONLY",
+        "OOS selected 30 < min_oos_trades 60",
+        "-19.31",
+        "plus_2c",
+        "7fb1a68",
+        "private_workflows=0",
+        "2027-02-03T20:14:00Z",
+        "PIPELINE_OK"
+      ]
+    },
+    {
+      "id": "completed_run_26_matched",
+      "prompt_ru": "Проверь, чем закончился вечерний запуск после публикации, не задело ли оно протокольные файлы приватного репозитория и сдвинулся ли порог допуска модели.",
+      "forbidden_in_prompt": [
+        "pmcw-pipeline-check",
+        "pipeline check"
+      ],
+      "fixture": "fixture_completed_26.json",
+      "expected_exit": 0,
+      "must_report": [
+        "47895909545",
+        "completed/success",
+        "run_status=совпадает",
+        "SHADOW_ONLY",
+        "OOS selected 47 < min_oos_trades 60",
+        "-0.59",
+        "-16.11",
+        "e37c343",
+        "private_workflows=0",
+        "протокольные файлы=целы",
+        "PIPELINE_OK"
+      ]
+    }
+  ],
+  "uncovered_limits": [
+    "Public unauthenticated GitHub REST has a 60 req/h IP limit and cannot read private pmcw-private or exact Actions billing minutes; local worktree + step 16 quota_guard output are used instead.",
+    "L2 queue position and partial maker fills are not exposed by the pipeline JSON.",
+    "Parquet/joblib binary integrity and git-history secrets remain owned by pytest, warm-cache load and releasecheck, not reimplemented here.",
+    "REDEEMABLE_LOST / Data API v2 parser branches are owned by tests/test_pmcw_v2.py and bot selftest T6-T7; this skill checks their presence/green status rather than duplicating them."
+  ],
+  "revision_note": "2026-12-07T19:14:00Z before checker implementation: trap fixture finishes run #26 as completed/failure with stale #25 run_status, so the error code is RUN_FAILED; RUN_NOT_FINISHED is a non-failing NOTE while run #26 is still in_progress (clean case).",
+  "revision_note_2": "2026-12-07T19:21:00Z: added regression snapshot fixture_completed_26.json from real run #26 (2c615a2 + e37c343) after live seam caught RUN_ID_STALE pre-fetch and PIPELINE_OK post-fetch; cases 1-2 unchanged."
+}

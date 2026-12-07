@@ -1,0 +1,635 @@
+{
+  "now": "2026-12-07T19:12:00Z",
+  "pat_expires_at": "2027-02-03T20:14:00Z",
+  "target_workflow_path": ".github/workflows/daily-scan.yml",
+  "daily_workflow_name": "pmcw daily scan + ML shadow",
+  "workflow_text": "name: pmcw daily scan + ML shadow\n\non:\n  schedule:\n    # 04:00 UTC = 06:00 Israel in winter / 07:00 in summer.\n    - cron: \"0 4 * * *\"\n  push:\n    branches: [main]\n    paths:\n      - \"scanner.py\"\n      - \"config.json\"\n      - \"export_ml_inputs.py\"\n      - \"rotation_tracker.py\"\n      - \"load_private_artifact.py\"\n      - \"tests/**\"\n      - \"publish_bundle_to_private_repo.py\"\n      - \"ml-config.json\"\n      - \"ml/**\"\n      - \".github/workflows/daily-scan.yml\"\n  workflow_dispatch:\n\npermissions:\n  contents: read\n  actions: write # required by actions/cache/save to persist warm ML state (free, no git bloat)\n\nconcurrency:\n  group: pmcw-daily-scan\n  cancel-in-progress: false\n\njobs:\n  scan:\n    runs-on: ubuntu-latest\n    timeout-minutes: 45\n    steps:\n      - name: Checkout public scanner code\n        id: checkout\n        uses: actions/checkout@v4\n\n      - name: Set up Python\n        id: setup_python\n        uses: actions/setup-python@v5\n        with:\n          python-version: \"3.12\"\n          cache: pip\n          cache-dependency-path: |\n            requirements.txt\n            ml/requirements-ml.txt\n\n      - name: Install dependencies (scanner + pmcw-ml)\n        id: install\n        run: |\n          mkdir -p .ml-state .ml-output/logs\n          python -m pip install -r requirements.txt\n          python -m pip install -e ./ml 'pytest>=8,<9'\n\n      - name: Run unit tests (scanner + ML)\n        id: tests\n        run: python -m pytest tests ml/tests -q\n\n      - name: Restore warm ML cache (SQLite API cache + dataset + models)\n        id: restore_cache\n        uses: actions/cache/restore@v4\n        with:\n          path: .ml-state\n          key: pmcw-ml-state-${{ github.run_id }}\n          restore-keys: |\n            pmcw-ml-hourly-state-\n            pmcw-ml-state-\n\n      - name: Load previous private watchlist\n        id: load_watchlist\n        env:\n          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}\n          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}\n          PRIVATE_BRANCH: main\n          PRIVATE_WATCHLIST_PATH: watchlist.json\n        run: python load_previous_watchlist.py .scan-output/previous-watchlist.json\n\n      - name: Load previous rotation ledger + cold-start ML bootstrap from private repo\n        id: load_rotation\n        env:\n          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}\n          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}\n          PRIVATE_BRANCH: main\n          PRIVATE_REMOTE_PATH: ml/rotation.json\n        run: |\n          mkdir -p .ml-input .ml-state/data/challenger\n          python load_private_artifact.py .ml-input/rotation.json\n          if [ ! -f .ml-input/rotation.json ] && [ -f .ml-state/data/rotation.json ]; then\n            cp .ml-state/data/rotation.json .ml-input/rotation.json\n          fi\n          if [ -f .ml-state/data/run_status_latest.json ]; then\n            cp .ml-state/data/run_status_latest.json .ml-output/run_status.json\n          fi\n          # Cold cache bootstrap: restore last published ML state so backfill is incremental.\n          if [ ! -f .ml-state/data/dataset.parquet ]; then\n            PRIVATE_REMOTE_PATH=ml/dataset.parquet python load_private_artifact.py .ml-state/data/dataset.parquet\n          fi\n          if [ ! -f .ml-state/data/challenger/model.joblib ]; then\n            PRIVATE_REMOTE_PATH=ml/challenger_model.joblib python load_private_artifact.py .ml-state/data/challenger/model.joblib\n          fi\n          if [ ! -f .ml-state/data/challenger/report.json ]; then\n            PRIVATE_REMOTE_PATH=ml/challenger_report.json python load_private_artifact.py .ml-state/data/challenger/report.json\n          fi\n          if [ ! -f .ml-state/data/LATEST_REPORT.md ]; then\n            PRIVATE_REMOTE_PATH=ml/LATEST_REPORT.md python load_private_artifact.py .ml-state/data/LATEST_REPORT.md\n          fi\n          if [ ! -f .ml-state/data/book_snapshots.parquet ]; then\n            PRIVATE_REMOTE_PATH=ml/book_snapshots.parquet python load_private_artifact.py .ml-state/data/book_snapshots.parquet\n          fi\n\n      - name: Run scanner\n        id: scanner\n        run: |\n          set -o pipefail\n          python scanner.py --config config.json --output-dir .scan-output --previous-watchlist .scan-output/previous-watchlist.json 2>&1 | tee .ml-output/logs/scanner.log\n\n      - name: Export ML scoring inputs (watchlist + Railway paper copies)\n        id: export_inputs\n        run: python export_ml_inputs.py --scan-dir .scan-output --output-dir .ml-input\n\n      - name: Incremental counterfactual backfill (PIT, Railway replay parity)\n        id: backfill\n        run: |\n          set -o pipefail\n          pmcw-ml --config ml-config.json backfill --wallets-file .ml-input/backfill_wallets.json --workers 6 --append 2>&1 | tee .ml-output/logs/backfill.log\n\n      - name: Purged walk-forward training + champion-challenger gate\n        id: train\n        run: |\n          set -o pipefail\n          pmcw-ml --config ml-config.json train 2>&1 | tee .ml-output/logs/train.log\n\n      - name: Shadow scoring of candidates + live orderbook snapshots\n        id: score\n        run: |\n          set -o pipefail\n          pmcw-ml --config ml-config.json score \\\n            --candidates .ml-input/candidates.json \\\n            --paper-copies .ml-input/paper_copies.json \\\n            --mode shadow \\\n            --log-books .ml-state/data/book_snapshots.parquet \\\n            --out .ml-output/ml_scores.json 2>&1 | tee .ml-output/logs/score.log\n\n      - name: Build rotation ledger + Russian HTML dashboard\n        id: rotation\n        run: |\n          python rotation_tracker.py \\\n            --scan-dir .scan-output \\\n            --ml-dir .ml-output \\\n            --state-dir .ml-state/data \\\n            --history-in .ml-input/rotation.json \\\n            --history-out .ml-output/rotation.json \\\n            --html-out .ml-output/DASHBOARD.html \\\n            --md-out .ml-output/DASHBOARD.md\n          mkdir -p .ml-state/data\n          cp .ml-output/rotation.json .ml-state/data/rotation.json\n\n      - name: Publish watchlist + ML artifacts to private repo in ONE atomic commit\n        id: publish_bundle\n        env:\n          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}\n          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}\n          PRIVATE_BRANCH: main\n        run: |\n          python publish_bundle_to_private_repo.py \\\n            watchlist.json=.scan-output/watchlist.json \\\n            scan_stats.json=.scan-output/scan_stats.json \\\n            ml/ml_scores.json=.ml-output/ml_scores.json \\\n            ml/LATEST_REPORT.md=.ml-state/data/LATEST_REPORT.md \\\n            ml/challenger_report.json=.ml-state/data/challenger/report.json \\\n            ml/dataset.parquet=.ml-state/data/dataset.parquet \\\n            ml/challenger_model.joblib=.ml-state/data/challenger/model.joblib \\\n            ml/book_snapshots.parquet=.ml-state/data/book_snapshots.parquet \\\n            ml/rotation.json=.ml-output/rotation.json \\\n            ml/DASHBOARD.html=.ml-output/DASHBOARD.html \\\n            ml/DASHBOARD.md=.ml-output/DASHBOARD.md\n\n      - name: Check private repo for push-triggered workflows (shared quota guard)\n        id: quota_guard\n        if: always()\n        continue-on-error: true\n        env:\n          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}\n          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}\n        run: |\n          python - <<'PY'\n          import os, requests\n          repo = os.environ[\"PRIVATE_REPO\"].strip(\"/\")\n          h = {\"Authorization\": f\"Bearer {os.environ['PRIVATE_REPO_TOKEN']}\", \"Accept\": \"application/vnd.github+json\"}\n          r = requests.get(f\"https://api.github.com/repos/{repo}/actions/workflows\", headers=h, timeout=15)\n          if r.status_code == 200:\n              active = [w for w in r.json().get(\"workflows\", []) if w.get(\"state\") == \"active\"]\n              msg = f\"Private repo `{repo}` has **{len(active)} active workflow(s)**.\"\n              if active:\n                  msg += \" PAT pushes trigger `on: push` runs there — those consume your shared $12 private compute pool (single-commit bundle limits this to 1 push/run).\"\n              else:\n                  msg += \" Pushes consume **0** billed minutes.\"\n              print(msg)\n              with open(os.environ[\"GITHUB_STEP_SUMMARY\"], \"a\") as f:\n                  f.write(\"### Quota guard\\n\" + msg + \"\\n\")\n          PY\n\n      - name: Publish machine-readable run status (even on step failure)\n        id: run_status\n        if: always()\n        continue-on-error: true\n        env:\n          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}\n          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}\n          PRIVATE_BRANCH: main\n          JOB_STATUS: ${{ job.status }}\n          STEPS_JSON: ${{ toJSON(steps) }}\n          COMMIT_MESSAGE: PMCW run status ${{ github.run_id }} (${{ job.status }})\n        run: |\n          python - <<'PY'\n          import datetime as dt, json, os, pathlib\n          steps = json.loads(os.environ.get(\"STEPS_JSON\") or \"{}\")\n          compact = {\n              k: {\"outcome\": v.get(\"outcome\"), \"conclusion\": v.get(\"conclusion\"), \"number\": v.get(\"number\")}\n              for k, v in steps.items()\n          }\n          failed = [k for k, v in compact.items() if v.get(\"conclusion\") not in (\"success\", \"skipped\", None)]\n          out = {\n              \"ts\": dt.datetime.now(dt.timezone.utc).isoformat(),\n              \"sha\": os.environ.get(\"GITHUB_SHA\"),\n              \"ref\": os.environ.get(\"GITHUB_REF\"),\n              \"event\": os.environ.get(\"GITHUB_EVENT_NAME\"),\n              \"run_id\": os.environ.get(\"GITHUB_RUN_ID\"),\n              \"run_attempt\": os.environ.get(\"GITHUB_RUN_ATTEMPT\"),\n              \"job_status\": os.environ.get(\"JOB_STATUS\"),\n              \"failed_steps\": failed,\n              \"steps\": compact,\n          }\n          log_dir = pathlib.Path(\".ml-output/logs\")\n          out[\"log_files\"] = sorted(f.name for f in log_dir.glob(\"*.log\")) if log_dir.exists() else []\n          p = pathlib.Path(\".ml-output/run_status.json\")\n          p.parent.mkdir(parents=True, exist_ok=True)\n          p.write_text(json.dumps(out, indent=2), encoding=\"utf-8\")\n          cache_p = pathlib.Path(\".ml-state/data/run_status_latest.json\")\n          cache_p.parent.mkdir(parents=True, exist_ok=True)\n          cache_p.write_text(json.dumps(out, indent=2), encoding=\"utf-8\")\n          chunks = [json.dumps(out, indent=2)]\n          for lf in sorted(log_dir.glob(\"*.log\")) if log_dir.exists() else []:\n              lines = lf.read_text(errors=\"replace\").splitlines()\n              tail = \"\\n\".join(lines[-120:])\n              chunks.append(f\"\\n===== {lf.name} (last {min(120,len(lines))}/{len(lines)} lines) =====\\n{tail}\")\n          pathlib.Path(\".ml-output/run_logs.txt\").write_text(\"\\n\".join(chunks)[:700_000], encoding=\"utf-8\")\n          print(\"run status:\", out[\"job_status\"], \"failed:\", failed, \"logs:\", out[\"log_files\"])\n          PY\n          if [ -n \"${PRIVATE_REPO_TOKEN:-}\" ] && [ -n \"${PRIVATE_REPO:-}\" ]; then\n            python publish_bundle_to_private_repo.py ml/run_status.json=.ml-output/run_status.json ml/run_logs.txt=.ml-output/run_logs.txt\n          fi\n\n      - name: Ensure ML state dir exists for cache save\n        id: ensure_state\n        if: always()\n        run: mkdir -p .ml-state\n\n      - name: Save warm ML cache\n        id: save_cache\n        if: always()\n        continue-on-error: true\n        uses: actions/cache/save@v4\n        with:\n          path: .ml-state\n          key: pmcw-ml-state-${{ github.run_id }}\n\n      - name: Remove temporary output\n        id: cleanup\n        if: always()\n        run: rm -rf .scan-output .ml-input .ml-output\n",
+  "runs": [
+    {
+      "id": 47896421556,
+      "run_number": 6,
+      "name": "Project memory check",
+      "workflow_id": 444547814,
+      "path": ".github/workflows/statefile.yml",
+      "head_sha": "6a2abc65875958c495e5ff514f3ecbeb0191b3b2",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-07T18:55:56Z",
+      "steps": [
+        {
+          "number": 1,
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 2,
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 3,
+          "name": "Check project memory",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 4,
+          "name": "Check R1-R6 commit state sync",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 5,
+          "name": "Check skills library (S1-S5, W3-W5)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 10,
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 11,
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 47895909625,
+      "run_number": 5,
+      "name": "Project memory check",
+      "workflow_id": 444547814,
+      "path": ".github/workflows/statefile.yml",
+      "head_sha": "2fdbaf1b863818f01beea22943120e487f1f168d",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-07T18:53:19Z",
+      "steps": [
+        {
+          "number": 1,
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 2,
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 3,
+          "name": "Check project memory",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 4,
+          "name": "Check R1-R6 commit state sync",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 5,
+          "name": "Check skills library (S1-S5, W3-W5)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 10,
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 11,
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 47895909545,
+      "run_number": 26,
+      "name": "pmcw daily scan + ML shadow",
+      "workflow_id": 442295231,
+      "path": ".github/workflows/daily-scan.yml",
+      "head_sha": "2fdbaf1b863818f01beea22943120e487f1f168d",
+      "status": "in_progress",
+      "conclusion": null,
+      "created_at": "2026-12-07T18:53:19Z",
+      "steps": [
+        {
+          "number": 1,
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 2,
+          "name": "Checkout public scanner code",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 3,
+          "name": "Set up Python",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 4,
+          "name": "Install dependencies (scanner + pmcw-ml)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 5,
+          "name": "Run unit tests (scanner + ML)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 6,
+          "name": "Restore warm ML cache (SQLite API cache + dataset + models)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 7,
+          "name": "Load previous private watchlist",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 8,
+          "name": "Load previous rotation ledger + cold-start ML bootstrap from private repo",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 9,
+          "name": "Run scanner",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 10,
+          "name": "Export ML scoring inputs (watchlist + Railway paper copies)",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 11,
+          "name": "Incremental counterfactual backfill (PIT, Railway replay parity)",
+          "status": "in_progress",
+          "conclusion": null
+        },
+        {
+          "number": 12,
+          "name": "Purged walk-forward training + champion-challenger gate",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 13,
+          "name": "Shadow scoring of candidates + live orderbook snapshots",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 14,
+          "name": "Build rotation ledger + Russian HTML dashboard",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 15,
+          "name": "Publish watchlist + ML artifacts to private repo in ONE atomic commit",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 16,
+          "name": "Check private repo for push-triggered workflows (shared quota guard)",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 17,
+          "name": "Publish machine-readable run status (even on step failure)",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 18,
+          "name": "Ensure ML state dir exists for cache save",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 19,
+          "name": "Save warm ML cache",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 20,
+          "name": "Remove temporary output",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 39,
+          "name": "Post Set up Python",
+          "status": "pending",
+          "conclusion": null
+        },
+        {
+          "number": 40,
+          "name": "Post Checkout public scanner code",
+          "status": "pending",
+          "conclusion": null
+        }
+      ]
+    }
+  ],
+  "run_status": {
+    "ts": "2026-12-07T16:15:14.483740+00:00",
+    "sha": "16a2f188090a407230dccd3cf5caf7e0bb524bb9",
+    "ref": "refs/heads/main",
+    "event": "push",
+    "run_id": "47860096159",
+    "run_attempt": "1",
+    "job_status": "success",
+    "failed_steps": [],
+    "steps": {
+      "checkout": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "setup_python": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "install": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "tests": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "restore_cache": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "load_watchlist": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "load_rotation": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "scanner": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "export_inputs": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "backfill": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "train": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "score": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "rotation": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "publish_bundle": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      },
+      "quota_guard": {
+        "outcome": "success",
+        "conclusion": "success",
+        "number": null
+      }
+    },
+    "log_files": [
+      "backfill.log",
+      "scanner.log",
+      "score.log",
+      "train.log"
+    ]
+  },
+  "report": {
+    "version": "0.2.0",
+    "feature_schema_version": 2,
+    "trained_at": 1796660070,
+    "config": {
+      "leaderboard_limit": 150,
+      "leaderboard_period": "MONTH",
+      "extra_wallets": {
+        "primm": "0xd38b71f3e8ed1af71983e5c309eac3dfa9b35029",
+        "fg383dgjdflk2": "0x13d95965cda650390fce572d53da417368b49d81",
+        "StakesHunger": "0x2ec8a3e64b775df1f2428132ed4799b44d09ffda",
+        "lightotunnel35": "0xeecca68c6ba447d104fe8945aa143344dd858392"
+      },
+      "max_trades_per_wallet": 3000,
+      "min_source_fill_usd": 25.0,
+      "lookback_days": 45,
+      "warmup_days": 30,
+      "clip_usd": 10.0,
+      "entry_delay_s": 12,
+      "price_bucket_s": 300,
+      "slippage_stress_cents": [
+        1,
+        2,
+        3
+      ],
+      "primary_slippage_cents": 1,
+      "fee_bps": 0.0,
+      "min_copy_price": 0.3,
+      "max_copy_price": 0.9,
+      "max_signal_horizon_hours": 168.0,
+      "taker_max_slippage_c": 1.8,
+      "maker_fill_ttl_s": 900,
+      "maker_touch_buffer_c": 0.5,
+      "exit_slippage_c": 1.0,
+      "enforce_entry_price_band": true,
+      "take_profit_pct": 0.45,
+      "stop_loss_pct": 0.75,
+      "time_stop_hours_before_end": 1.0,
+      "mirror_source_exits": true,
+      "primary_entry_mode": "maker",
+      "primary_exit": "railway",
+      "max_add_signals_per_episode": 2,
+      "max_spread_cents": 3.0,
+      "min_depth_2c_usd": 100.0,
+      "max_source_to_depth_ratio": 10.0,
+      "max_legs_per_event": 1,
+      "min_roundtrip_minutes_for_buy_only": 20.0,
+      "copy_source_sells": false,
+      "wf_train_days": 10,
+      "wf_test_days": 3,
+      "wf_step_days": 3,
+      "min_train_rows": 400,
+      "min_oos_trades": 60,
+      "top_k_per_day": 2,
+      "min_ev_per_trade": 0.01,
+      "max_daily_new_wallets": 2,
+      "bayes_kappa": 15.0,
+      "bayes_base_wr": 0.45,
+      "data_dir": ".ml-state/data",
+      "cache_db": ".ml-state/cache/api_cache.sqlite"
+    },
+    "walk_forward": {
+      "status": "ok",
+      "oos_window": [
+        1793647522,
+        1796652248
+      ],
+      "ml_challenger": {
+        "n_queued": 60,
+        "n_selected": 30,
+        "fill_rate": 0.5,
+        "mean_ret": -0.06436,
+        "mean_pnl_usd": -0.6436,
+        "pnl_per_queued_usd": -0.3218,
+        "total_pnl_usd": -19.308,
+        "win_rate": 0.6,
+        "profit_factor": 0.74,
+        "max_drawdown_usd": 40.292,
+        "deployed_capital_usd": 300.0,
+        "ci95_mean_pnl": [
+          -2.6764,
+          1.2023
+        ],
+        "by_category": {
+          "esports": {
+            "n": 15,
+            "total_pnl_usd": -31.92,
+            "mean_ret": -0.2128,
+            "win_rate": 0.5333
+          },
+          "other": {
+            "n": 2,
+            "total_pnl_usd": -4.021,
+            "mean_ret": -0.2011,
+            "win_rate": 0.5
+          },
+          "sports": {
+            "n": 13,
+            "total_pnl_usd": 16.633,
+            "mean_ret": 0.1279,
+            "win_rate": 0.6923
+          }
+        }
+      },
+      "rules_baseline": {
+        "n_queued": 26,
+        "n_selected": 24,
+        "fill_rate": 0.9231,
+        "mean_ret": 0.03071,
+        "mean_pnl_usd": 0.3071,
+        "pnl_per_queued_usd": 0.2835,
+        "total_pnl_usd": 7.371,
+        "win_rate": 0.7083,
+        "profit_factor": 1.145,
+        "max_drawdown_usd": 34.321,
+        "deployed_capital_usd": 240.0,
+        "ci95_mean_pnl": [
+          -1.8686,
+          2.2776
+        ],
+        "by_category": {
+          "esports": {
+            "n": 19,
+            "total_pnl_usd": -5.007,
+            "mean_ret": -0.0264,
+            "win_rate": 0.6842
+          },
+          "sports": {
+            "n": 5,
+            "total_pnl_usd": 12.378,
+            "mean_ret": 0.2476,
+            "win_rate": 0.8
+          }
+        }
+      },
+      "stress_cost_ml": {
+        "plus_1c": {
+          "mean_ret": -0.0808,
+          "total_pnl_usd": -24.23
+        },
+        "plus_2c": {
+          "mean_ret": -0.0966,
+          "total_pnl_usd": -28.97
+        },
+        "plus_3c": {
+          "mean_ret": -0.1118,
+          "total_pnl_usd": -33.53
+        }
+      },
+      "stress_cost_rules": {
+        "plus_1c": {
+          "mean_ret": 0.011,
+          "total_pnl_usd": 2.63
+        },
+        "plus_2c": {
+          "mean_ret": -0.008,
+          "total_pnl_usd": -1.91
+        },
+        "plus_3c": {
+          "mean_ret": -0.0261,
+          "total_pnl_usd": -6.27
+        }
+      },
+      "signals": {
+        "n_oos_signals": 5140,
+        "all_buy_everything_pnl_usd": -6951.254,
+        "all_buy_everything_mean_ret_filled": -0.18433,
+        "all_buy_everything_fill_rate": 0.7337
+      },
+      "folds_count": 12
+    },
+    "promotion": {
+      "promote": false,
+      "decision": "SHADOW_ONLY",
+      "reason": "OOS selected 30 < min_oos_trades 60; accumulate history first"
+    },
+    "diagnostics_overall": {
+      "n": 5730,
+      "primary_col": "ret__maker__railway",
+      "primary_fill_pct": 73.4,
+      "primary_ret_per_fill": -0.1859,
+      "primary_pnl_per_signal": -1.3638,
+      "maker_hold_ret_per_fill": -0.092
+    },
+    "diagnostics_by_category": [
+      {
+        "bucket": "crypto",
+        "n": 92,
+        "fill_pct": 87.0,
+        "primary_ret": -0.0565,
+        "hold_maker_ret": -0.0297,
+        "hold_taker_ret": -0.1309,
+        "settle_wr": 0.6087
+      },
+      {
+        "bucket": "esports",
+        "n": 3518,
+        "fill_pct": 88.5,
+        "primary_ret": -0.226,
+        "hold_maker_ret": -0.129,
+        "hold_taker_ret": -0.0965,
+        "settle_wr": 0.4994
+      },
+      {
+        "bucket": "other",
+        "n": 85,
+        "fill_pct": 89.4,
+        "primary_ret": -0.0366,
+        "hold_maker_ret": 0.0253,
+        "hold_taker_ret": -0.007,
+        "settle_wr": 0.5765
+      },
+      {
+        "bucket": "politics",
+        "n": 39,
+        "fill_pct": 61.5,
+        "primary_ret": 0.0327,
+        "hold_maker_ret": 0.1518,
+        "hold_taker_ret": 0.1642,
+        "settle_wr": 0.8205
+      },
+      {
+        "bucket": "sports",
+        "n": 1996,
+        "fill_pct": 45.5,
+        "primary_ret": -0.0782,
+        "hold_maker_ret": 0.0129,
+        "hold_taker_ret": 0.0325,
+        "settle_wr": 0.5556
+      }
+    ]
+  },
+  "champion_meta": {
+    "feature_schema_version": 2,
+    "note": "no champion model promoted yet; rules remain champion"
+  },
+  "private_head": "7fb1a68b0774f30b97a65b6ee0311fc5016eeb9b",
+  "private_tree": [
+    ".agents/skills/README.md",
+    ".claude/skills",
+    ".gitignore",
+    ".state/session.json",
+    "AGENTS.md",
+    "ARCHITECTURE.md",
+    "CHANGELOG.md",
+    "DECISIONS.md",
+    "NOTES.md",
+    "README.md",
+    "docs/README.md",
+    "docs/master-block-v5.6.txt",
+    "docs/reference-v5.6.txt",
+    "ml/DASHBOARD.html",
+    "ml/DASHBOARD.md",
+    "ml/LATEST_REPORT.md",
+    "ml/README.md",
+    "ml/book_snapshots.parquet",
+    "ml/challenger_model.joblib",
+    "ml/challenger_report.json",
+    "ml/dataset.parquet",
+    "ml/ml_scores.json",
+    "ml/rotation.json",
+    "ml/run_logs.txt",
+    "ml/run_status.json",
+    "scan_stats.json",
+    "tools/README.md",
+    "tools/check_skills.py",
+    "tools/check_state_sync.py",
+    "tools/checkpoint.py",
+    "tools/repair_remote.sh",
+    "tools/resume.py",
+    "tools/scaffold.sh",
+    "tools/selftest.sh",
+    "tools/vendor/README.md",
+    "tools/vendor/releasecheck.py",
+    "tools/vendor/statefile.py",
+    "watchlist.json"
+  ],
+  "private_workflows_active": 0
+}

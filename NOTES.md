@@ -20,7 +20,7 @@ Status — verified 2026-12-07
 
 ## Now
 
-- 2026-12-07T18:55:52Z — pmcw main fast-forward до 2fdbaf1 по подтверждению владельца: memory CI #47895909625 SUCCESS; daily-scan #26 (47895909545) стартовал 18:53:19Z (public $0) и идёт; main проходит --strict-release (0 fail); selftest 7/7
+- 2026-12-07T19:22:50Z — Скилл pmcw-pipeline-check добавлен (main, пути .agents/** вне daily-scan): настоящая decide_promotion, Jobs API Set up job-aware step-id mapping, атомарный bundle + целостность pmcw-private + 0 workflows + PAT 2027-02-03T20:14Z; run #26 47895909545 success -> private 2c615a2 + e37c343, OOS 47<60 SHADOW_ONLY, PIPELINE_OK; 46 pytest, selftest 7/0/0
 
 ## In flight
 
@@ -31,6 +31,7 @@ Status — verified 2026-12-07
 
 ## Decisions
 
+- Skill `.agents/skills/pmcw-pipeline-check/SKILL.md` (2026-12-07, active, priority 4/5, owner `confirm_3`): read-only seam `scripts/check_pipeline_audit.py` сверяет `on.push.paths` и 19 YAML `id:` с Jobs API (учитывая служебный `Set up job` / `Post …`), вызывает настоящую `decide_promotion` + `PipelineConfig` из `ml/src/pmcw_ml/`, проверяет `SCHEMA_MISMATCH`, атомарный allowlist бандла, целостность `pmcw-private` (`NOTES.md`/`AGENTS.md`/`docs/`/`tools/`/`ml/README.md`), `private_workflows=0` и PAT `2027-02-03T20:14:00Z`; `SELFTEST_OK cases=3`, run #26 `47895909545` success → private `2c615a2`+`e37c343` (`PIPELINE_OK`, OOS `47<60` `SHADOW_ONLY`). Sibling `pmcw-copy-audit` в боте; Data v2 / `REDEEMABLE_LOST` остаются за `tests/test_v2_fixes.py` + бот T6–T7; `.agents/**` не триггерит daily-scan.
 - Install record v5.6 (2026-12-07, T0, Mode A): `block_version: "5.6"`, verifiable in `docs/master-block-v5.6.txt` (sha256 `1aa887fb…a2bc`) and `docs/reference-v5.6.txt` (sha256 `4fc479b7…d067`); memory `NOTES.md`, `max-age-days: 7` (HEAD `16a2f18` committed `2026-12-07`); vendored `statefile` v0.2.3 `8e9dc90f98ee181b885fec72ce7f771b66d60057` (sha256 `05df0320f20c9bbd0d8c6829bb196e5333061ac92ed6a33df6d519ad4bf24b99`) + `releasecheck` v0.1.1 `b565180b141658b5370225f10e3775b50c36059e` (sha256 `36a114a231d51f9546f29a38365a3e040e5d133971f09147204227e11af36be0`), verified against action repos 2026-12-07; `self-test` in `polyquant-autopilot` before copying tools: `passed=7 failed=0 pending=0` (local run recorded in first checkpoint); `.github/workflows/statefile.yml` installed (public $0); `releasecheck: pending` (no versioned release dir + build command); `third_party_review.py` / `check_block.py` not installed (`master-block`/`exodus-memory` HTTP 404 unauthenticated, free reviewer keys unset → independent review not run); `.agents/skills/README.md` `0` active skills, `.claude/skills -> ../.agents/skills`, routing table awaits owner confirmation; core v5.6 supersedes reference §12/S5 sidecar changelog and `_retired/` move.
 - Архитектура и пороги отбора/ML: `DECISIONS.md`; правила бота-потребителя: `polyquant-autopilot/PMCW.md`.
 - Пуш изменений под `ml/**`, `tests/**`, `scanner.py` и др. в `main` запускает `daily-scan.yml` и публикацию в `pmcw-private` → по v5.6 идёт через `agent-complete/*` без явного «да» владельца.
@@ -57,6 +58,6 @@ Status — verified 2026-12-07
 
 ## Recent sessions
 
+- 2026-12-07 — Add pmcw-pipeline-check (owner confirm_3, priority 4): calls real decide_promotion + PipelineConfig, maps Jobs API steps around Set up job/Post wrappers to YAML ids, guards trigger paths, atomic bundle allowlist, private protocol files, 0 private workflows and PAT 2027-02-03T20:14Z; red naive/path/step-offset -> SELFTEST_OK cases=3; run #26 47895909545 success -> pmcw-private 2c615a2+e37c343 PIPELINE_OK; 46 passed, selftest 7/0/0
 - 2026-12-07 — Owner-approved FF 31c661e -> 2fdbaf1 on main: memory CI #47895909625 success, daily-scan #26 #47895909545 started 18:53:19Z (public $0); main releasecheck strict 0 fail
 - 2026-12-07 — Linear replacement for 6b0054f atop dirty_files fix: ml/examples (5 sanitized files + README) + ml/README Purpose/Status & historical v3 banner; releasecheck 0 fail
-- 2026-12-07 — Forward fix for 9a77f39: dirty_files collapsed-dir prefix match + T6 untracked-T0 regression (selftest 7/0/0)

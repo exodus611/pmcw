@@ -3,8 +3,8 @@
   "repository": "exodus611/pmcw",
   "branch": "main",
   "phase": "working",
-  "updated_utc": "2026-12-07T18:55:52Z",
-  "next_action": "Дождаться daily-scan #26 (47895909545) и ближайшего ml-hourly: проверить success/failed_steps, новый bundle в pmcw-private и сохранность протокольных файлов 7fb1a68; скиллы — только после подтверждения таблицы паттернов владельцем",
+  "updated_utc": "2026-12-07T19:22:50Z",
+  "next_action": "Собрать personal skill owner-verdict-reply в ~/.agents/skills (вне репо, без коммита); затем проверить ml-hourly после 19:17 UTC / memory CI #7 и выдать RU phone-first итог по всем 3 скиллам и прогону #26 (public $0)",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "pmcw main fast-forward до 2fdbaf1 по подтверждению владельца: memory CI #47895909625 SUCCESS; daily-scan #26 (47895909545) стартовал 18:53:19Z (public $0) и идёт; main проходит --strict-release (0 fail); selftest 7/7",
-  "base": "2fdbaf1b863818f01beea22943120e487f1f168d",
+  "now": "Скилл pmcw-pipeline-check добавлен (main, пути .agents/** вне daily-scan): настоящая decide_promotion, Jobs API Set up job-aware step-id mapping, атомарный bundle + целостность pmcw-private + 0 workflows + PAT 2027-02-03T20:14Z; run #26 47895909545 success -> private 2c615a2 + e37c343, OOS 47<60 SHADOW_ONLY, PIPELINE_OK; 46 pytest, selftest 7/0/0",
+  "base": "6a2abc65875958c495e5ff514f3ecbeb0191b3b2",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "6a2abc65875958c495e5ff514f3ecbeb0191b3b2",
+      "updated_utc": "2026-12-07T18:55:52Z"
+    },
     {
       "sha": "2fdbaf1b863818f01beea22943120e487f1f168d",
       "updated_utc": "2026-12-07T18:41:39Z"
