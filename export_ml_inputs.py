@@ -56,6 +56,52 @@ def build_candidates(*docs: Any) -> list[dict[str, Any]]:
     return sorted(seen.values(), key=lambda x: x["address"])
 
 
+def build_backfill_wallets(
+    candidates: list[dict[str, Any]],
+    scan_stats: dict[str, Any] | None,
+    extra_wallets: dict[str, str] | None = None,
+    max_wallets: int = 40,
+) -> dict[str, str]:
+    """Bounded backfill universe so cold Actions runs never walk 600+ rejected wallets.
+
+    Priority 0: watchlist / previous watchlist / Railway retired & paper-tracked wallets,
+                configured extra_wallets, and near-misses.
+    Priority 1: highest-scored rejected candidates up to `max_wallets` total.
+    Existing dataset.parquet rows are merged by cli backfill, so history is preserved.
+    """
+    out: dict[str, str] = {}
+    for c in candidates:
+        addr = str(c.get("address") or "").lower()
+        if addr.startswith("0x"):
+            out[addr] = c.get("name") or addr[:10]
+    for name, addr in (extra_wallets or {}).items():
+        a = str(addr or "").lower()
+        if a.startswith("0x"):
+            out.setdefault(a, name)
+    ss = scan_stats or {}
+    for row in ss.get("near_misses") or []:
+        addr = str(row.get("address") or "").lower()
+        if addr.startswith("0x"):
+            out.setdefault(addr, row.get("name") or addr[:10])
+    if max_wallets > 0 and len(out) < max_wallets:
+        rejected = sorted(
+            (r for r in ss.get("rejected") or [] if isinstance(r, dict)),
+            key=lambda r: (_fnum(r.get("score")) or 0.0),
+            reverse=True,
+        )
+        for row in rejected:
+            if len(out) >= max_wallets:
+                break
+            addr = str(row.get("address") or "").lower()
+            if not addr.startswith("0x") or addr in out:
+                continue
+            reasons = set(row.get("failed_reasons") or [])
+            if "blocked_address" in reasons:
+                continue
+            out[addr] = row.get("name") or addr[:10]
+    return dict(sorted(out.items()))
+
+
 def extract_paper_copies(state: dict[str, Any]) -> list[dict[str, Any]]:
     pmcw = state.get("pmcw") or {}
     rows = list(pmcw.get("wallets") or []) + list(pmcw.get("retired_wallets") or [])
@@ -102,6 +148,8 @@ def main() -> int:
         default="https://polyquant-autopilot-production.up.railway.app/api/state",
     )
     ap.add_argument("--timeout", type=float, default=15.0)
+    ap.add_argument("--ml-config", default="ml-config.json")
+    ap.add_argument("--backfill-max-wallets", type=int, default=40)
     args = ap.parse_args()
 
     scan_dir = Path(args.scan_dir)
@@ -110,6 +158,8 @@ def main() -> int:
 
     current = _load_json(scan_dir / "watchlist.json") or {}
     previous = _load_json(scan_dir / "previous-watchlist.json") or {}
+    scan_stats = _load_json(scan_dir / "scan_stats.json") or {}
+    ml_cfg = _load_json(Path(args.ml_config)) or {}
     candidates = build_candidates(current, previous)
     (out_dir / "candidates.json").write_text(json.dumps(candidates, indent=2), encoding="utf-8")
 
@@ -150,7 +200,14 @@ def main() -> int:
         (out_dir / "railway_execution_settings.json").write_text(
             json.dumps(keep, indent=2), encoding="utf-8"
         )
-    print(f"[export-ml] candidates={len(candidates)} closed_paper_copies={len(copies)} -> {out_dir}")
+    bf_wallets = build_backfill_wallets(
+        candidates, scan_stats, ml_cfg.get("extra_wallets") or {}, max_wallets=args.backfill_max_wallets
+    )
+    (out_dir / "backfill_wallets.json").write_text(json.dumps(bf_wallets, indent=2), encoding="utf-8")
+    print(
+        f"[export-ml] candidates={len(candidates)} backfill_wallets={len(bf_wallets)} "
+        f"closed_paper_copies={len(copies)} -> {out_dir}"
+    )
     return 0
 
 

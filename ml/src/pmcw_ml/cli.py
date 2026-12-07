@@ -47,19 +47,37 @@ def cmd_backfill(args: argparse.Namespace) -> int:
     )
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "dataset.parquet"
-    if out_path.exists() and args.append and not df.empty:
+    if out_path.exists() and args.append:
         prev = pd.read_parquet(out_path)
-        df = (
-            pd.concat([prev, df], ignore_index=True)
-            .drop_duplicates(subset=["signal_id"], keep="last")
-            .sort_values("signal_ts")
-            .reset_index(drop=True)
-        )
+        if df.empty:
+            df = prev.copy()
+            summary["kept_existing_dataset"] = True
+        elif not prev.empty:
+            for col in set(prev.columns) - set(df.columns):
+                try:
+                    df[col] = pd.array([pd.NA] * len(df), dtype=prev[col].dtype)
+                except (TypeError, ValueError):
+                    df[col] = None
+            for col in set(df.columns) - set(prev.columns):
+                try:
+                    prev[col] = pd.array([pd.NA] * len(prev), dtype=df[col].dtype)
+                except (TypeError, ValueError):
+                    prev[col] = None
+            df = (
+                pd.concat([prev, df], ignore_index=True)
+                .drop_duplicates(subset=["signal_id"], keep="last")
+                .sort_values("signal_ts")
+                .reset_index(drop=True)
+            )
+    if df.empty:
+        (out_dir / "backfill_summary.json").write_text(json.dumps(summary, indent=2, default=str))
+        print(json.dumps({k: v for k, v in summary.items() if k != "per_wallet"}, indent=2))
+        return 2
     df.to_parquet(out_path, index=False)
     summary["total_dataset_rows_after_merge"] = int(len(df))
     (out_dir / "backfill_summary.json").write_text(json.dumps(summary, indent=2, default=str))
     print(json.dumps({k: v for k, v in summary.items() if k != "per_wallet"}, indent=2))
-    return 0 if not df.empty else 2
+    return 0
 
 
 def cmd_train(args: argparse.Namespace) -> int:

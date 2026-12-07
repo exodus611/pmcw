@@ -76,7 +76,7 @@ jobs:
           PRIVATE_WATCHLIST_PATH: watchlist.json
         run: python load_previous_watchlist.py .scan-output/previous-watchlist.json
 
-      - name: Load previous rotation ledger from private repo
+      - name: Load previous rotation ledger + cold-start ML bootstrap from private repo
         id: load_rotation
         env:
           PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
@@ -84,13 +84,29 @@ jobs:
           PRIVATE_BRANCH: main
           PRIVATE_REMOTE_PATH: ml/rotation.json
         run: |
-          mkdir -p .ml-input
+          mkdir -p .ml-input .ml-state/data/challenger
           python load_private_artifact.py .ml-input/rotation.json
           if [ ! -f .ml-input/rotation.json ] && [ -f .ml-state/data/rotation.json ]; then
             cp .ml-state/data/rotation.json .ml-input/rotation.json
           fi
           if [ -f .ml-state/data/run_status_latest.json ]; then
             cp .ml-state/data/run_status_latest.json .ml-output/run_status.json
+          fi
+          # Cold cache bootstrap: restore last published ML state so backfill is incremental.
+          if [ ! -f .ml-state/data/dataset.parquet ]; then
+            PRIVATE_REMOTE_PATH=ml/dataset.parquet python load_private_artifact.py .ml-state/data/dataset.parquet
+          fi
+          if [ ! -f .ml-state/data/challenger/model.joblib ]; then
+            PRIVATE_REMOTE_PATH=ml/challenger_model.joblib python load_private_artifact.py .ml-state/data/challenger/model.joblib
+          fi
+          if [ ! -f .ml-state/data/challenger/report.json ]; then
+            PRIVATE_REMOTE_PATH=ml/challenger_report.json python load_private_artifact.py .ml-state/data/challenger/report.json
+          fi
+          if [ ! -f .ml-state/data/LATEST_REPORT.md ]; then
+            PRIVATE_REMOTE_PATH=ml/LATEST_REPORT.md python load_private_artifact.py .ml-state/data/LATEST_REPORT.md
+          fi
+          if [ ! -f .ml-state/data/book_snapshots.parquet ]; then
+            PRIVATE_REMOTE_PATH=ml/book_snapshots.parquet python load_private_artifact.py .ml-state/data/book_snapshots.parquet
           fi
 
       - name: Run scanner
@@ -107,7 +123,7 @@ jobs:
         id: backfill
         run: |
           set -o pipefail
-          pmcw-ml --config ml-config.json backfill --workers 4 --append 2>&1 | tee .ml-output/logs/backfill.log
+          pmcw-ml --config ml-config.json backfill --wallets-file .ml-input/backfill_wallets.json --workers 6 --append 2>&1 | tee .ml-output/logs/backfill.log
 
       - name: Purged walk-forward training + champion-challenger gate
         id: train
@@ -155,6 +171,7 @@ jobs:
             ml/challenger_report.json=.ml-state/data/challenger/report.json \
             ml/dataset.parquet=.ml-state/data/dataset.parquet \
             ml/challenger_model.joblib=.ml-state/data/challenger/model.joblib \
+            ml/book_snapshots.parquet=.ml-state/data/book_snapshots.parquet \
             ml/rotation.json=.ml-output/rotation.json \
             ml/DASHBOARD.html=.ml-output/DASHBOARD.html \
             ml/DASHBOARD.md=.ml-output/DASHBOARD.md

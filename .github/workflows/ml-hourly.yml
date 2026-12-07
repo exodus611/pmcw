@@ -65,6 +65,16 @@ jobs:
           if [ ! -f .ml-input/private/run_status.json ] && [ -f .ml-state/data/run_status_latest.json ]; then
             cp .ml-state/data/run_status_latest.json .ml-input/private/run_status.json
           fi
+          mkdir -p .ml-state/data/challenger
+          if [ ! -f .ml-state/data/challenger/model.joblib ]; then
+            PRIVATE_REMOTE_PATH=ml/challenger_model.joblib python load_private_artifact.py .ml-state/data/challenger/model.joblib
+          fi
+          if [ ! -f .ml-state/data/challenger/report.json ]; then
+            PRIVATE_REMOTE_PATH=ml/challenger_report.json python load_private_artifact.py .ml-state/data/challenger/report.json
+          fi
+          if [ ! -f .ml-state/data/book_snapshots.parquet ]; then
+            PRIVATE_REMOTE_PATH=ml/book_snapshots.parquet python load_private_artifact.py .ml-state/data/book_snapshots.parquet
+          fi
 
       - name: Export candidates + Railway paper copies
         run: python export_ml_inputs.py --scan-dir .scan-output --output-dir .ml-input
