@@ -43,8 +43,9 @@ jobs:
 
       - name: Install dependencies (scanner + pmcw-ml)
         run: |
+          mkdir -p .ml-state .ml-output/logs
           python -m pip install -r requirements.txt
-          python -m pip install -e ./ml pytest>=8,<9
+          python -m pip install -e ./ml 'pytest>=8,<9'
 
       - name: Run unit tests (scanner + ML)
         run: python -m pytest tests ml/tests -q
@@ -67,25 +68,32 @@ jobs:
         run: python load_previous_watchlist.py .scan-output/previous-watchlist.json
 
       - name: Run scanner
-        run: python scanner.py --config config.json --output-dir .scan-output --previous-watchlist .scan-output/previous-watchlist.json
+        run: |
+          set -o pipefail
+          python scanner.py --config config.json --output-dir .scan-output --previous-watchlist .scan-output/previous-watchlist.json 2>&1 | tee .ml-output/logs/scanner.log
 
       - name: Export ML scoring inputs (watchlist + Railway paper copies)
         run: python export_ml_inputs.py --scan-dir .scan-output --output-dir .ml-input
 
       - name: Incremental counterfactual backfill (PIT, Railway replay parity)
-        run: pmcw-ml --config ml-config.json backfill --workers 4 --append
+        run: |
+          set -o pipefail
+          pmcw-ml --config ml-config.json backfill --workers 4 --append 2>&1 | tee .ml-output/logs/backfill.log
 
       - name: Purged walk-forward training + champion-challenger gate
-        run: pmcw-ml --config ml-config.json train
+        run: |
+          set -o pipefail
+          pmcw-ml --config ml-config.json train 2>&1 | tee .ml-output/logs/train.log
 
       - name: Shadow scoring of candidates + live orderbook snapshots
         run: |
+          set -o pipefail
           pmcw-ml --config ml-config.json score \
             --candidates .ml-input/candidates.json \
             --paper-copies .ml-input/paper_copies.json \
             --mode shadow \
             --log-books .ml-state/data/book_snapshots.parquet \
-            --out .ml-output/ml_scores.json
+            --out .ml-output/ml_scores.json 2>&1 | tee .ml-output/logs/score.log
 
       - name: Publish watchlist + ML artifacts to private repo in ONE atomic commit
         env:
@@ -156,17 +164,30 @@ jobs:
               "failed_steps": failed,
               "steps": compact,
           }
+          log_dir = pathlib.Path(".ml-output/logs")
+          out["log_files"] = sorted(f.name for f in log_dir.glob("*.log")) if log_dir.exists() else []
           p = pathlib.Path(".ml-output/run_status.json")
           p.parent.mkdir(parents=True, exist_ok=True)
           p.write_text(json.dumps(out, indent=2), encoding="utf-8")
-          print("run status:", out["job_status"], "failed:", failed)
+          chunks = [json.dumps(out, indent=2)]
+          for lf in sorted(log_dir.glob("*.log")) if log_dir.exists() else []:
+              lines = lf.read_text(errors="replace").splitlines()
+              tail = "\n".join(lines[-120:])
+              chunks.append(f"\n===== {lf.name} (last {min(120,len(lines))}/{len(lines)} lines) =====\n{tail}")
+          pathlib.Path(".ml-output/run_logs.txt").write_text("\n".join(chunks)[:700_000], encoding="utf-8")
+          print("run status:", out["job_status"], "failed:", failed, "logs:", out["log_files"])
           PY
           if [ -n "${PRIVATE_REPO_TOKEN:-}" ] && [ -n "${PRIVATE_REPO:-}" ]; then
-            python publish_bundle_to_private_repo.py ml/run_status.json=.ml-output/run_status.json
+            python publish_bundle_to_private_repo.py ml/run_status.json=.ml-output/run_status.json ml/run_logs.txt=.ml-output/run_logs.txt
           fi
+
+      - name: Ensure ML state dir exists for cache save
+        if: always()
+        run: mkdir -p .ml-state
 
       - name: Save warm ML cache
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: .ml-state
