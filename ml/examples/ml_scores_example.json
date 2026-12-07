@@ -1,0 +1,369 @@
+{
+  "generated_at": 1796597184,
+  "generated_at_iso": "2026-12-06T22:46:24+00:00",
+  "mode": "shadow",
+  "model_source": "challenger_shadow_unpromoted",
+  "book_snapshots_logged": 104,
+  "wallets": [
+    {
+      "address": "0xd38b71f3e8ed1af71983e5c309eac3dfa9b35029",
+      "name": "primm",
+      "true_accounting_30d": {
+        "address": "0xd38b71f3e8ed1af71983e5c309eac3dfa9b35029",
+        "name": "primm",
+        "window_days": 30,
+        "n_total": 715,
+        "n_closed_exited": 300,
+        "n_unredeemed_lost": 415,
+        "n_unredeemed_won": 0,
+        "wins": 233,
+        "losses": 482,
+        "true_win_rate": 0.3259,
+        "true_profit_factor": 0.724,
+        "net_pnl_usd": -444321.6,
+        "gross_win_usd": 1164444.08,
+        "gross_loss_usd": 1608765.68,
+        "top1_win_share": 0.0525,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 0,
+        "posterior_p_positive_ev": 0.4497,
+        "retire": false,
+        "reason": "keep"
+      },
+      "wallet_ml_ev_max": 0.00841,
+      "wallet_ml_score": 51.68,
+      "open_signals": [
+        {
+          "token_id": "13887983551129862992605123088744175927084435631400400451585519366058907542147",
+          "title": "Will Bitcoin dip to $50,000 by December 31, 2026?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "89502",
+          "holding_min": 3196.7,
+          "source_entry_price": 0.926,
+          "ml_ev": -0.14503,
+          "p_win": 0.6922,
+          "rail_pass": false,
+          "rail_reasons": [
+            "empty_or_crossed_book"
+          ],
+          "book": {
+            "spread_c": null,
+            "best_ask": null,
+            "best_bid": null,
+            "ask_depth_band_usd": null
+          },
+          "top_factors": [
+            {
+              "feature": "price_updates_1h",
+              "delta_ev": -0.1331
+            },
+            {
+              "feature": "src_price",
+              "delta_ev": 0.0603
+            },
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.0471
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": 0.0271
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "89516267877826643460682422840391822036491416887704588745426789005414061637921",
+          "title": "Spread: Texans (-3.5)",
+          "outcome": "Steelers",
+          "category": "sports",
+          "event_id": "1440905",
+          "holding_min": 3196.7,
+          "source_entry_price": 0.59,
+          "ml_ev": -0.07546,
+          "p_win": 0.3637,
+          "rail_pass": false,
+          "rail_reasons": [
+            "already_holds_same_event_leg"
+          ],
+          "book": {
+            "best_bid": 0.59,
+            "best_ask": 0.6,
+            "mid": 0.595,
+            "spread_c": 1.0,
+            "bid_depth_band_usd": 58494.908,
+            "ask_depth_band_usd": 22950.511
+          },
+          "top_factors": [
+            {
+              "feature": "price_updates_1h",
+              "delta_ev": -0.0861
+            },
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.0558
+            },
+            {
+              "feature": "src_fill_usd_log",
+              "delta_ev": 0.0487
+            },
+            {
+              "feature": "w_roundtrip_med_min_log",
+              "delta_ev": 0.0435
+            }
+          ],
+          "shadow_action": "skip"
+        }
+      ]
+    },
+    {
+      "address": "0x13d95965cda650390fce572d53da417368b49d81",
+      "name": "fg383dgjdflk2",
+      "true_accounting_30d": {
+        "address": "0x13d95965cda650390fce572d53da417368b49d81",
+        "name": "fg383dgjdflk2",
+        "window_days": 30,
+        "n_total": 663,
+        "n_closed_exited": 300,
+        "n_unredeemed_lost": 363,
+        "n_unredeemed_won": 0,
+        "wins": 193,
+        "losses": 470,
+        "true_win_rate": 0.2911,
+        "true_profit_factor": 0.803,
+        "net_pnl_usd": -191385.15,
+        "gross_win_usd": 781806.35,
+        "gross_loss_usd": 973191.5,
+        "top1_win_share": 0.0386,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 5,
+        "posterior_p_positive_ev": 0.0202,
+        "retire": true,
+        "reason": "4_consecutive_losses_<=-10%"
+      },
+      "wallet_ml_ev_max": -0.07052,
+      "wallet_ml_score": 36.26,
+      "open_signals": [
+        {
+          "token_id": "108994877508753732289600443121329992854540429966740365339241344944709477275558",
+          "title": "Will Cai Qi be a member of China’s 21st Politburo Standing Committee?",
+          "outcome": "No",
+          "category": "politics",
+          "event_id": "1470164",
+          "holding_min": 8004.2,
+          "source_entry_price": 0.62,
+          "ml_ev": -0.07431,
+          "p_win": 0.2075,
+          "rail_pass": false,
+          "rail_reasons": [
+            "spread_4.00c>3.0c",
+            "depth_2c_$58<$100",
+            "price_chased_6.00c>2.00c",
+            "paper_feedback_retire:4_consecutive_losses_<=-10%"
+          ],
+          "book": {
+            "best_bid": 0.64,
+            "best_ask": 0.68,
+            "mid": 0.66,
+            "spread_c": 4.0,
+            "bid_depth_band_usd": 25.664,
+            "ask_depth_band_usd": 57.868
+          },
+          "top_factors": [
+            {
+              "feature": "price_updates_1h",
+              "delta_ev": -0.0691
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": 0.0483
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0422
+            },
+            {
+              "feature": "w_roundtrip_med_min_log",
+              "delta_ev": 0.0392
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "52921079894950818582746642056427838202737246651943245748088271107297686754984",
+          "title": "Will Flávio Bolsonaro rank in Google’s Top 5 Most Searched People of 2026?",
+          "outcome": "No",
+          "category": "other",
+          "event_id": "996200",
+          "holding_min": 8004.1,
+          "source_entry_price": 0.56,
+          "ml_ev": -0.09507,
+          "p_win": 0.2631,
+          "rail_pass": false,
+          "rail_reasons": [
+            "spread_5.00c>3.0c",
+            "depth_2c_$0<$100",
+            "paper_feedback_retire:4_consecutive_losses_<=-10%"
+          ],
+          "book": {
+            "best_bid": 0.46,
+            "best_ask": 0.51,
+            "mid": 0.485,
+            "spread_c": 5.0,
+            "bid_depth_band_usd": 0,
+            "ask_depth_band_usd": 0
+          },
+          "top_factors": [
+            {
+              "feature": "price_updates_1h",
+              "delta_ev": -0.073
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": 0.0536
+            },
+            {
+              "feature": "src_price",
+              "delta_ev": 0.051
+            },
+            {
+              "feature": "mom_60m_c",
+              "delta_ev": 0.0439
+            }
+          ],
+          "shadow_action": "skip"
+        }
+      ]
+    },
+    {
+      "address": "0x2ec8a3e64b775df1f2428132ed4799b44d09ffda",
+      "name": "StakesHunger",
+      "true_accounting_30d": {
+        "address": "0x2ec8a3e64b775df1f2428132ed4799b44d09ffda",
+        "name": "StakesHunger",
+        "window_days": 30,
+        "n_total": 302,
+        "n_closed_exited": 300,
+        "n_unredeemed_lost": 2,
+        "n_unredeemed_won": 0,
+        "wins": 205,
+        "losses": 97,
+        "true_win_rate": 0.6788,
+        "true_profit_factor": 1.199,
+        "net_pnl_usd": 21081.76,
+        "gross_win_usd": 126943.92,
+        "gross_loss_usd": 105862.17,
+        "top1_win_share": 0.0434,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 0,
+        "posterior_p_positive_ev": 0.4497,
+        "retire": false,
+        "reason": "keep"
+      },
+      "wallet_ml_ev_max": -0.0176,
+      "wallet_ml_score": 46.49,
+      "open_signals": [
+        {
+          "token_id": "79358475953126059185096320578578995575874288599466094920037110232928386404141",
+          "title": "Will David Lisnard win the 2027 French presidential election?",
+          "outcome": "No",
+          "category": "politics",
+          "event_id": "79987",
+          "holding_min": 1916.9,
+          "source_entry_price": 0.6849,
+          "ml_ev": -0.06708,
+          "p_win": 0.2223,
+          "rail_pass": true,
+          "rail_reasons": [],
+          "book": {
+            "best_bid": 0.66,
+            "best_ask": 0.661,
+            "mid": 0.6605,
+            "spread_c": 0.1,
+            "bid_depth_band_usd": 26121.7575,
+            "ask_depth_band_usd": 158560.2114
+          },
+          "top_factors": [
+            {
+              "feature": "price_updates_1h",
+              "delta_ev": -0.1323
+            },
+            {
+              "feature": "src_price",
+              "delta_ev": 0.0435
+            },
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.041
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0317
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "26979568707517159317344404875781684102538012074890970433571998600198647573521",
+          "title": "Will Oklahoma enact a data center moratorium by June 30, 2027?",
+          "outcome": "Yes",
+          "category": "politics",
+          "event_id": "1103961",
+          "holding_min": 1916.9,
+          "source_entry_price": 0.15,
+          "ml_ev": -0.06708,
+          "p_win": 0.0521,
+          "rail_pass": false,
+          "rail_reasons": [
+            "spread_6.00c>3.0c",
+            "depth_2c_$0<$100",
+            "price_chased_7.00c>2.00c"
+          ],
+          "book": {
+            "best_bid": 0.16,
+            "best_ask": 0.22,
+            "mid": 0.19,
+            "spread_c": 6.0,
+            "bid_depth_band_usd": 0,
+            "ask_depth_band_usd": 0
+          },
+          "top_factors": [
+            {
+              "feature": "src_price",
+              "delta_ev": -0.191
+            },
+            {
+              "feature": "price_updates_1h",
+              "delta_ev": -0.1091
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.0749
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": 0.052
+            }
+          ],
+          "shadow_action": "skip"
+        }
+      ]
+    }
+  ]
+}

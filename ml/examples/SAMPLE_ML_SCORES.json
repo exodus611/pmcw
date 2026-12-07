@@ -1,0 +1,1089 @@
+{
+  "generated_at": 1796626040,
+  "generated_at_iso": "2026-12-07T06:47:20+00:00",
+  "mode": "shadow",
+  "model_source": "challenger_shadow_unpromoted",
+  "book_snapshots_logged": 20,
+  "wallets": [
+    {
+      "address": "0x1018fa33923d8b0f4b0f8a0822ee045d46027264",
+      "name": "EgoVolae",
+      "true_accounting_30d": {
+        "address": "0x1018fa33923d8b0f4b0f8a0822ee045d46027264",
+        "name": "EgoVolae",
+        "window_days": 30,
+        "n_total": 83,
+        "n_closed_exited": 83,
+        "n_unredeemed_lost": 0,
+        "n_unredeemed_won": 0,
+        "wins": 42,
+        "losses": 41,
+        "true_win_rate": 0.506,
+        "true_profit_factor": 5.421,
+        "net_pnl_usd": 29109.25,
+        "gross_win_usd": 35694.26,
+        "gross_loss_usd": 6585.01,
+        "top1_win_share": 0.2736,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 1,
+        "posterior_p_positive_ev": 0.5651,
+        "retire": false,
+        "reason": "keep"
+      },
+      "wallet_ml_ev_max": -0.26644,
+      "wallet_ml_score": 10.61,
+      "open_signals": [
+        {
+          "token_id": "465684889999920282138657356854664774677200249068774451306168882856001011713",
+          "title": "Will Bitcoin reach $57,500 in December?",
+          "outcome": "No",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 1449.6,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.7,
+          "ml_ev": -0.41284,
+          "p_win": 0.2534,
+          "rail_pass": false,
+          "rail_reasons": [
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.66,
+            "best_ask": 0.68,
+            "mid": 0.67,
+            "spread_c": 2.0,
+            "bid_depth_band_usd": 883.23,
+            "ask_depth_band_usd": 3976.7
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1743
+            },
+            {
+              "feature": "src_price",
+              "delta_ev": 0.0765
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0667
+            },
+            {
+              "feature": "w_pf_capped",
+              "delta_ev": -0.0548
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "902650419928702595121963164771385783447000967487341415329930222766347255808",
+          "title": "Will Bitcoin reach $60,000 in December?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 1449.7,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.201,
+          "ml_ev": -0.33682,
+          "p_win": 0.3645,
+          "rail_pass": false,
+          "rail_reasons": [
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.215,
+            "best_ask": 0.216,
+            "mid": 0.2155,
+            "spread_c": 0.1,
+            "bid_depth_band_usd": 513.979,
+            "ask_depth_band_usd": 293.59
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.2071
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.1338
+            },
+            {
+              "feature": "hour_utc",
+              "delta_ev": 0.0825
+            },
+            {
+              "feature": "w_multileg_share",
+              "delta_ev": -0.073
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "775364221243146249608172864034573508982286302396207486244038038567941832704",
+          "title": "Will Bitcoin dip to $40,000 in December?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 1610.8,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.5292,
+          "ml_ev": -0.40944,
+          "p_win": 0.3575,
+          "rail_pass": false,
+          "rail_reasons": [
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.359,
+            "best_ask": 0.36,
+            "mid": 0.3595,
+            "spread_c": 0.1,
+            "bid_depth_band_usd": 313.8623,
+            "ask_depth_band_usd": 458.952
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1985
+            },
+            {
+              "feature": "mom_60m_c",
+              "delta_ev": -0.0862
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0781
+            },
+            {
+              "feature": "w_scalp_share",
+              "delta_ev": 0.061
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "493427951847848914091377238159270178081748004350930948614687775202320842753",
+          "title": "Will Bitcoin dip to $42,500 in December?",
+          "outcome": "No",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 442.6,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.2729,
+          "ml_ev": -0.35707,
+          "p_win": 0.4028,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_20.81c>2.00c",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.48,
+            "best_ask": 0.481,
+            "mid": 0.4805,
+            "spread_c": 0.1,
+            "bid_depth_band_usd": 440.797,
+            "ask_depth_band_usd": 280.943
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.2181
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.1
+            },
+            {
+              "feature": "hour_utc",
+              "delta_ev": 0.0998
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0709
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "854096930420141218589331824312116127302630407808499275553804823306319167488",
+          "title": "Will Bitcoin reach $55,000 in December?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 1646.8,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.29,
+          "ml_ev": -0.26644,
+          "p_win": 0.4071,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_20.00c>2.00c",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.48,
+            "best_ask": 0.49,
+            "mid": 0.485,
+            "spread_c": 1.0,
+            "bid_depth_band_usd": 983.6175,
+            "ask_depth_band_usd": 2241.46
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.2155
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.1207
+            },
+            {
+              "feature": "hour_utc",
+              "delta_ev": 0.1024
+            },
+            {
+              "feature": "src_fill_usd_log",
+              "delta_ev": 0.0746
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "686316121940706564588271789329857530537065322469467681986528126083006464000",
+          "title": "Will Bitcoin reach $50,000 in December?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 1609.7,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.5494,
+          "ml_ev": -0.48286,
+          "p_win": 0.356,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_31.06c>2.00c",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.85,
+            "best_ask": 0.86,
+            "mid": 0.855,
+            "spread_c": 1.0,
+            "bid_depth_band_usd": 2434.43,
+            "ask_depth_band_usd": 4695.622
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.2159
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.1091
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.0723
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0653
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "737583034819795368543489121178004355549601909650196868042047269087731515393",
+          "title": "Will Bitcoin reach $52,500 in December?",
+          "outcome": "No",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 1645.9,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.5993,
+          "ml_ev": -0.30172,
+          "p_win": 0.3637,
+          "rail_pass": false,
+          "rail_reasons": [
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.34,
+            "best_ask": 0.35,
+            "mid": 0.345,
+            "spread_c": 1.0,
+            "bid_depth_band_usd": 125.7546,
+            "ask_depth_band_usd": 1702.14
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.192
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": 0.1096
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0811
+            },
+            {
+              "feature": "w_pf_capped",
+              "delta_ev": -0.0627
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "557179880043471760577540685626788517156431510251477802121798474090716069888",
+          "title": "Will Bitcoin dip to $37,500 in December?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 4137.3,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.203,
+          "ml_ev": -0.50708,
+          "p_win": 0.3159,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_2.60c>2.00c",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.228,
+            "best_ask": 0.229,
+            "mid": 0.2285,
+            "spread_c": 0.1,
+            "bid_depth_band_usd": 951.626,
+            "ask_depth_band_usd": 262.6975
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.2129
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.1566
+            },
+            {
+              "feature": "w_multileg_share",
+              "delta_ev": -0.083
+            },
+            {
+              "feature": "w_scalp_share",
+              "delta_ev": 0.065
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "902650419928702595121963164771385783447000967487341415329930222766347255809",
+          "title": "Will Bitcoin reach $60,000 in December?",
+          "outcome": "No",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 5559.9,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.54,
+          "ml_ev": -0.46579,
+          "p_win": 0.3022,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_24.50c>2.00c",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.784,
+            "best_ask": 0.785,
+            "mid": 0.7845,
+            "spread_c": 0.1,
+            "bid_depth_band_usd": 992.41,
+            "ask_depth_band_usd": 1921.761
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.2164
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.1231
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.0885
+            },
+            {
+              "feature": "hour_utc",
+              "delta_ev": 0.0596
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "710221696997209307907651143505254742670081707271538045753503817057611808769",
+          "title": "Will Bitcoin reach $62,500 in December?",
+          "outcome": "No",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 5477.1,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.7,
+          "ml_ev": -0.44484,
+          "p_win": 0.3153,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_17.00c>2.00c",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.86,
+            "best_ask": 0.87,
+            "mid": 0.865,
+            "spread_c": 1.0,
+            "bid_depth_band_usd": 9620.5615,
+            "ask_depth_band_usd": 4435.8435
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1966
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.125
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.0784
+            },
+            {
+              "feature": "src_price",
+              "delta_ev": 0.0567
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "567814206673223963578089344927366411660136320511998582359363889297667129344",
+          "title": "Will Bitcoin reach $72,500 in December?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 5560.6,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.08,
+          "ml_ev": -0.45013,
+          "p_win": 0.2899,
+          "rail_pass": false,
+          "rail_reasons": [
+            "depth_2c_$78<$100",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.035,
+            "best_ask": 0.036,
+            "mid": 0.0355,
+            "spread_c": 0.1,
+            "bid_depth_band_usd": 277.591,
+            "ask_depth_band_usd": 78.058
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1785
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.1224
+            },
+            {
+              "feature": "w_multileg_share",
+              "delta_ev": -0.0757
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0713
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "804333567434568117901185024691928631558150782381849335060711262470096814080",
+          "title": "Will Bitcoin reach $70,000 in December?",
+          "outcome": "Yes",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 6818.9,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.11,
+          "ml_ev": -0.41352,
+          "p_win": 0.3365,
+          "rail_pass": false,
+          "rail_reasons": [
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.045,
+            "best_ask": 0.049,
+            "mid": 0.047,
+            "spread_c": 0.4,
+            "bid_depth_band_usd": 204.5048,
+            "ask_depth_band_usd": 113.5564
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1907
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.1346
+            },
+            {
+              "feature": "time_to_end_h_log",
+              "delta_ev": -0.0764
+            },
+            {
+              "feature": "w_multileg_share",
+              "delta_ev": -0.0726
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "526296780063401261365478533379393769923666313880247924764908331195145650177",
+          "title": "Will Bitcoin reach $65,000 in December?",
+          "outcome": "No",
+          "category": "crypto",
+          "event_id": "1488034",
+          "holding_min": 6820.1,
+          "open_positions_n": 13,
+          "hours_to_end": 598.21,
+          "source_entry_price": 0.5026,
+          "ml_ev": -0.57486,
+          "p_win": 0.2964,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_40.74c>2.00c",
+            "ask_0.910>=0.90",
+            "already_holds_same_event_leg",
+            "horizon_598h>max_168h"
+          ],
+          "book": {
+            "best_bid": 0.9,
+            "best_ask": 0.91,
+            "mid": 0.905,
+            "spread_c": 1.0,
+            "bid_depth_band_usd": 14049.9944,
+            "ask_depth_band_usd": 329.78
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.2057
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.1116
+            },
+            {
+              "feature": "mom_60m_c",
+              "delta_ev": -0.1052
+            },
+            {
+              "feature": "w_multileg_share",
+              "delta_ev": -0.065
+            }
+          ],
+          "shadow_action": "skip"
+        }
+      ]
+    },
+    {
+      "address": "0x13d95965cda650390fce572d53da417368b49d81",
+      "name": "fg383dgjdflk2",
+      "true_accounting_30d": {
+        "address": "0x13d95965cda650390fce572d53da417368b49d81",
+        "name": "fg383dgjdflk2",
+        "window_days": 30,
+        "n_total": 662,
+        "n_closed_exited": 300,
+        "n_unredeemed_lost": 362,
+        "n_unredeemed_won": 0,
+        "wins": 195,
+        "losses": 467,
+        "true_win_rate": 0.2946,
+        "true_profit_factor": 0.812,
+        "net_pnl_usd": -181002.47,
+        "gross_win_usd": 783336.32,
+        "gross_loss_usd": 964338.8,
+        "top1_win_share": 0.0385,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 5,
+        "posterior_p_positive_ev": 0.1058,
+        "retire": true,
+        "reason": "cumulative_copy_return_<=-50%"
+      },
+      "wallet_ml_ev_max": -0.13623,
+      "wallet_ml_score": 25.17,
+      "open_signals": [
+        {
+          "token_id": "745043708248966739242619421119768170332968271797991855661946642385741021184",
+          "title": "Nonthaburi 3: Ognjen Milic vs Robert Strombachs",
+          "outcome": "Ognjen Milic",
+          "category": "sports",
+          "event_id": "1511607",
+          "holding_min": 28.5,
+          "open_positions_n": 1,
+          "hours_to_end": 188.21,
+          "source_entry_price": 0.55,
+          "ml_ev": -0.13623,
+          "p_win": 0.4688,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_6.00c>2.00c",
+            "horizon_188h>max_168h",
+            "paper_feedback_retire:cumulative_copy_return_<=-50%"
+          ],
+          "book": {
+            "best_bid": 0.6,
+            "best_ask": 0.61,
+            "mid": 0.605,
+            "spread_c": 1.0,
+            "bid_depth_band_usd": 4136.232,
+            "ask_depth_band_usd": 498.1609
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1958
+            },
+            {
+              "feature": "hour_utc",
+              "delta_ev": 0.0695
+            },
+            {
+              "feature": "w_inplay_share",
+              "delta_ev": -0.062
+            },
+            {
+              "feature": "w_pf_capped",
+              "delta_ev": 0.0594
+            }
+          ],
+          "shadow_action": "skip"
+        }
+      ]
+    },
+    {
+      "address": "0x1b29fd072a61e82c870034e25bd81169ef70f288",
+      "name": "quqqq",
+      "true_accounting_30d": {
+        "address": "0x1b29fd072a61e82c870034e25bd81169ef70f288",
+        "name": "quqqq",
+        "window_days": 30,
+        "n_total": 237,
+        "n_closed_exited": 135,
+        "n_unredeemed_lost": 102,
+        "n_unredeemed_won": 0,
+        "wins": 135,
+        "losses": 102,
+        "true_win_rate": 0.5696,
+        "true_profit_factor": 1.189,
+        "net_pnl_usd": 5564.97,
+        "gross_win_usd": 34937.89,
+        "gross_loss_usd": 29372.93,
+        "top1_win_share": 0.0441,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 1,
+        "posterior_p_positive_ev": 0.5699,
+        "retire": false,
+        "reason": "keep"
+      },
+      "wallet_ml_ev_max": -0.12472,
+      "wallet_ml_score": 26.94,
+      "open_signals": [
+        {
+          "token_id": "1013236304460726858791954846446983899577383505435869845267021190615267279873",
+          "title": "Will the highest temperature in Busan be 16\u00b0C on December 7?",
+          "outcome": "No",
+          "category": "other",
+          "event_id": "1509852",
+          "holding_min": 1363.3,
+          "open_positions_n": 6,
+          "hours_to_end": 5.21,
+          "source_entry_price": 0.6298,
+          "ml_ev": -0.19392,
+          "p_win": 0.6438,
+          "rail_pass": false,
+          "rail_reasons": [
+            "empty_or_crossed_book"
+          ],
+          "book": {
+            "best_bid": 0.999,
+            "best_ask": null,
+            "mid": null,
+            "spread_c": null,
+            "bid_depth_band_usd": 0.0,
+            "ask_depth_band_usd": 0.0
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1889
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.0975
+            },
+            {
+              "feature": "w_wr_bayes",
+              "delta_ev": 0.0857
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.085
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "1292592799107398509890678306498137634231820284416297474867428064281151669505",
+          "title": "Will the highest temperature in Singapore be 32\u00b0C on December 7?",
+          "outcome": "No",
+          "category": "other",
+          "event_id": "1509808",
+          "holding_min": 1363.6,
+          "open_positions_n": 6,
+          "hours_to_end": 5.21,
+          "source_entry_price": 0.7265,
+          "ml_ev": -0.12472,
+          "p_win": 0.6852,
+          "rail_pass": false,
+          "rail_reasons": [
+            "empty_or_crossed_book"
+          ],
+          "book": {
+            "best_bid": 0.999,
+            "best_ask": null,
+            "mid": null,
+            "spread_c": null,
+            "bid_depth_band_usd": 0.0,
+            "ask_depth_band_usd": 0.0
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1538
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.1037
+            },
+            {
+              "feature": "w_wr_bayes",
+              "delta_ev": 0.0858
+            },
+            {
+              "feature": "w_days_since_first_log",
+              "delta_ev": 0.0834
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "1317409837729137482820586127604120056083657518262137008875426792394033464833",
+          "title": "Will the highest temperature in Seoul (Incheon) be 13\u00b0C on December 7?",
+          "outcome": "No",
+          "category": "other",
+          "event_id": "1509773",
+          "holding_min": 1370.4,
+          "open_positions_n": 6,
+          "hours_to_end": 5.21,
+          "source_entry_price": 0.7087,
+          "ml_ev": -0.12625,
+          "p_win": 0.5435,
+          "rail_pass": false,
+          "rail_reasons": [
+            "depth_2c_$0<$100",
+            "source_sweep_ratio_757.7x>10x"
+          ],
+          "book": {
+            "best_bid": 0.002,
+            "best_ask": 0.006,
+            "mid": 0.004,
+            "spread_c": 0.4,
+            "bid_depth_band_usd": 0.8817,
+            "ask_depth_band_usd": 0.4989
+          },
+          "top_factors": [
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.1396
+            },
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1226
+            },
+            {
+              "feature": "w_days_since_first_log",
+              "delta_ev": 0.0886
+            },
+            {
+              "feature": "w_wr_bayes",
+              "delta_ev": 0.0806
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "1244721445031067439062906075321863982304711975216836770527800485892260365568",
+          "title": "Will the highest temperature in Ankara be 1\u00b0C on December 7?",
+          "outcome": "Yes",
+          "category": "other",
+          "event_id": "1509783",
+          "holding_min": 1371.3,
+          "open_positions_n": 6,
+          "hours_to_end": 5.21,
+          "source_entry_price": 0.2369,
+          "ml_ev": -0.20587,
+          "p_win": 0.6157,
+          "rail_pass": false,
+          "rail_reasons": [
+            "spread_6.00c>3.0c",
+            "depth_2c_$0<$100"
+          ],
+          "book": {
+            "best_bid": 0.1,
+            "best_ask": 0.16,
+            "mid": 0.13,
+            "spread_c": 6.0,
+            "bid_depth_band_usd": 0,
+            "ask_depth_band_usd": 0
+          },
+          "top_factors": [
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.1561
+            },
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1476
+            },
+            {
+              "feature": "w_days_since_first_log",
+              "delta_ev": 0.0762
+            },
+            {
+              "feature": "w_multileg_share",
+              "delta_ev": 0.0653
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "1265269831507371689872109134357552236739996690244797606788739695656849902080",
+          "title": "Will the highest temperature in Shanghai be 27\u00b0C or higher on December 7?",
+          "outcome": "Yes",
+          "category": "other",
+          "event_id": "1509807",
+          "holding_min": 1371.7,
+          "open_positions_n": 6,
+          "hours_to_end": 5.21,
+          "source_entry_price": 0.4698,
+          "ml_ev": -0.17698,
+          "p_win": 0.5453,
+          "rail_pass": false,
+          "rail_reasons": [
+            "empty_or_crossed_book"
+          ],
+          "book": {
+            "best_bid": null,
+            "best_ask": 0.001,
+            "mid": null,
+            "spread_c": null,
+            "bid_depth_band_usd": 0.0,
+            "ask_depth_band_usd": 0.0
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1425
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.1128
+            },
+            {
+              "feature": "w_days_since_first_log",
+              "delta_ev": 0.0872
+            },
+            {
+              "feature": "w_multileg_share",
+              "delta_ev": 0.0642
+            }
+          ],
+          "shadow_action": "skip"
+        },
+        {
+          "token_id": "1307684290920110768847339912030207965949828375066448358626940057299172983808",
+          "title": "Will the highest temperature in Wuhan be 9\u00b0C on December 7?",
+          "outcome": "Yes",
+          "category": "other",
+          "event_id": "1509823",
+          "holding_min": 1372.2,
+          "open_positions_n": 6,
+          "hours_to_end": 5.21,
+          "source_entry_price": 0.4373,
+          "ml_ev": -0.26203,
+          "p_win": 0.667,
+          "rail_pass": false,
+          "rail_reasons": [
+            "price_chased_56.07c>2.00c",
+            "ask_0.998>=0.90"
+          ],
+          "book": {
+            "best_bid": 0.98,
+            "best_ask": 0.998,
+            "mid": 0.989,
+            "spread_c": 1.8,
+            "bid_depth_band_usd": 53.9146,
+            "ask_depth_band_usd": 1103.7749
+          },
+          "top_factors": [
+            {
+              "feature": "w_n_closed",
+              "delta_ev": -0.1841
+            },
+            {
+              "feature": "drift_delay_c",
+              "delta_ev": -0.1
+            },
+            {
+              "feature": "mkt_price_t",
+              "delta_ev": -0.0941
+            },
+            {
+              "feature": "w_days_since_first_log",
+              "delta_ev": 0.0841
+            }
+          ],
+          "shadow_action": "skip"
+        }
+      ]
+    },
+    {
+      "address": "0xd38b71f3e8ed1af71983e5c309eac3dfa9b35029",
+      "name": "primm",
+      "true_accounting_30d": {
+        "address": "0xd38b71f3e8ed1af71983e5c309eac3dfa9b35029",
+        "name": "primm",
+        "window_days": 30,
+        "n_total": 718,
+        "n_closed_exited": 300,
+        "n_unredeemed_lost": 418,
+        "n_unredeemed_won": 0,
+        "wins": 232,
+        "losses": 486,
+        "true_win_rate": 0.3231,
+        "true_profit_factor": 0.696,
+        "net_pnl_usd": -543548.59,
+        "gross_win_usd": 1245592.15,
+        "gross_loss_usd": 1789140.74,
+        "top1_win_share": 0.0443,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 2,
+        "posterior_p_positive_ev": 0.4775,
+        "retire": false,
+        "reason": "keep"
+      },
+      "wallet_ml_ev_max": null,
+      "wallet_ml_score": null,
+      "open_signals": []
+    },
+    {
+      "address": "0xeecca68c6ba447d104fe8945aa143344dd858392",
+      "name": "lightotunnel35",
+      "true_accounting_30d": {
+        "address": "0xeecca68c6ba447d104fe8945aa143344dd858392",
+        "name": "lightotunnel35",
+        "window_days": 30,
+        "n_total": 289,
+        "n_closed_exited": 200,
+        "n_unredeemed_lost": 89,
+        "n_unredeemed_won": 0,
+        "wins": 160,
+        "losses": 129,
+        "true_win_rate": 0.5536,
+        "true_profit_factor": 1.122,
+        "net_pnl_usd": 65819.17,
+        "gross_win_usd": 605405.86,
+        "gross_loss_usd": 539586.69,
+        "top1_win_share": 0.0253,
+        "sample_truncated": true,
+        "warnings": [
+          "pagination_cap_reached: stats cover most recent positions only"
+        ]
+      },
+      "paper_copy_feedback": {
+        "n_closed_copies": 1,
+        "posterior_p_positive_ev": 0.2539,
+        "retire": false,
+        "reason": "keep"
+      },
+      "wallet_ml_ev_max": null,
+      "wallet_ml_score": null,
+      "open_signals": []
+    }
+  ]
+}
