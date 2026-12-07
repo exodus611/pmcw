@@ -3,8 +3,8 @@
   "repository": "exodus611/pmcw",
   "branch": "main",
   "phase": "working",
-  "updated_utc": "2026-12-07T19:22:50Z",
-  "next_action": "Собрать personal skill owner-verdict-reply в ~/.agents/skills (вне репо, без коммита); затем проверить ml-hourly после 19:17 UTC / memory CI #7 и выдать RU phone-first итог по всем 3 скиллам и прогону #26 (public $0)",
+  "updated_utc": "2026-12-07T19:30:20Z",
+  "next_action": "Проверить свежий GH memory CI (#8) на новом чекпоинте и слот ml-hourly 19:17 UTC (public $0), при новом коммите pmcw-private сделать fetch и перепроверить протокол; main бота и модель не двигать без отдельного да владельца",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "Скилл pmcw-pipeline-check добавлен (main, пути .agents/** вне daily-scan): настоящая decide_promotion, Jobs API Set up job-aware step-id mapping, атомарный bundle + целостность pmcw-private + 0 workflows + PAT 2027-02-03T20:14Z; run #26 47895909545 success -> private 2c615a2 + e37c343, OOS 47<60 SHADOW_ONLY, PIPELINE_OK; 46 pytest, selftest 7/0/0",
-  "base": "6a2abc65875958c495e5ff514f3ecbeb0191b3b2",
+  "now": "Все 3 подтверждённых скилла готовы: pmcw-copy-audit в боте 70a43d5 (agent-complete, main=9af1da9 без редеплоя; live MAKER_A 2 EXPIRED, LEGACY -24.46 USD 4W/6L, ledger=77, AUDIT_OK), pmcw-pipeline-check здесь edec26c + MEMORY_CI_NOT_GREEN note, personal owner-verdict-reply в ~/.agents/skills (SELFTEST_OK cases=2, вне git). Run #26 47895909545 success -> pmcw-private 2c615a2 + e37c343 (протокол цел, workflows=0), OOS 47/60 SHADOW_ONLY. GH memory CI #7 47900536486 = startup_failure (jobs=0), локальные гейты зелёные",
+  "base": "edec26cf72128c78ac7aaa58af856edf84710b82",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "edec26cf72128c78ac7aaa58af856edf84710b82",
+      "updated_utc": "2026-12-07T19:22:50Z"
+    },
     {
       "sha": "6a2abc65875958c495e5ff514f3ecbeb0191b3b2",
       "updated_utc": "2026-12-07T18:55:52Z"

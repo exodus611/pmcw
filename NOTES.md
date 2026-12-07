@@ -20,7 +20,7 @@ Status — verified 2026-12-07
 
 ## Now
 
-- 2026-12-07T19:22:50Z — Скилл pmcw-pipeline-check добавлен (main, пути .agents/** вне daily-scan): настоящая decide_promotion, Jobs API Set up job-aware step-id mapping, атомарный bundle + целостность pmcw-private + 0 workflows + PAT 2027-02-03T20:14Z; run #26 47895909545 success -> private 2c615a2 + e37c343, OOS 47<60 SHADOW_ONLY, PIPELINE_OK; 46 pytest, selftest 7/0/0
+- 2026-12-07T19:30:20Z — Все 3 подтверждённых скилла готовы: pmcw-copy-audit в боте 70a43d5 (agent-complete, main=9af1da9 без редеплоя; live MAKER_A 2 EXPIRED, LEGACY -24.46 USD 4W/6L, ledger=77, AUDIT_OK), pmcw-pipeline-check здесь edec26c + MEMORY_CI_NOT_GREEN note, personal owner-verdict-reply в ~/.agents/skills (SELFTEST_OK cases=2, вне git). Run #26 47895909545 success -> pmcw-private 2c615a2 + e37c343 (протокол цел, workflows=0), OOS 47/60 SHADOW_ONLY. GH memory CI #7 47900536486 = startup_failure (jobs=0), локальные гейты зелёные
 
 ## In flight
 
@@ -58,6 +58,6 @@ Status — verified 2026-12-07
 
 ## Recent sessions
 
+- 2026-12-07 — Red memory_ci_note -> NOTE MEMORY_CI_NOT_GREEN + SELFTEST_MEM_CI_NOTE_OK + SELFTEST_OK cases=3 after GH #7 47900536486 startup_failure (jobs=0, billable={}); record run #26 47895909545 success -> private 2c615a2+e37c343 (OOS 47<60 SHADOW_ONLY), bot 70a43d5 side branch (live MAKER_A 2 EXPIRED, ledger=77, AUDIT_OK) and personal owner-verdict-reply; remove task-created ml/.pytest_cache (releasecheck 0 fail, 0 warn)
 - 2026-12-07 — Add pmcw-pipeline-check (owner confirm_3, priority 4): calls real decide_promotion + PipelineConfig, maps Jobs API steps around Set up job/Post wrappers to YAML ids, guards trigger paths, atomic bundle allowlist, private protocol files, 0 private workflows and PAT 2027-02-03T20:14Z; red naive/path/step-offset -> SELFTEST_OK cases=3; run #26 47895909545 success -> pmcw-private 2c615a2+e37c343 PIPELINE_OK; 46 passed, selftest 7/0/0
 - 2026-12-07 — Owner-approved FF 31c661e -> 2fdbaf1 on main: memory CI #47895909625 success, daily-scan #26 #47895909545 started 18:53:19Z (public $0); main releasecheck strict 0 fail
-- 2026-12-07 — Linear replacement for 6b0054f atop dirty_files fix: ml/examples (5 sanitized files + README) + ml/README Purpose/Status & historical v3 banner; releasecheck 0 fail

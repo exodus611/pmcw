@@ -305,7 +305,10 @@ def audit(data: dict[str, Any], repo: Path) -> dict[str, Any]:
     mem = [r for r in runs if r.get("name") == "Project memory check"]
     if mem:
         m0 = mem[0]
-        lines.append(f"Memory CI (отдельно от сканера): последний #{m0.get('run_number')} ({m0.get('id')}) @ {str(m0.get('head_sha'))[:7]} = {m0.get('status')}/{m0.get('conclusion')}")
+        mstate = f"{m0.get('status')}/{m0.get('conclusion')}"
+        lines.append(f"Memory CI (отдельно от сканера): последний #{m0.get('run_number')} ({m0.get('id')}) @ {str(m0.get('head_sha'))[:7]} = {mstate}")
+        if m0.get("status") != "completed" or m0.get("conclusion") != "success":
+            notes.append(f"MEMORY_CI_NOT_GREEN(#{m0.get('run_number')} {m0.get('id')} @ {str(m0.get('head_sha'))[:7]} = {mstate}; PIPELINE_OK относится к конвейеру сканера, не к этому CI)")
 
     # 3. OOS champion-challenger gate: call the real decide_promotion from train.py.
     PipelineConfig, decide_promotion = _real_gate(repo)
@@ -455,6 +458,19 @@ def run_self_test(repo: Path) -> int:
             else:
                 print(f"SELFTEST_FAIL {case['id']}: rc={rc} errors={res['errors']} missing={missing}", file=sys.stderr)
                 all_ok = False
+    import copy
+    mem_trap = copy.deepcopy(json.loads((evals / "fixture_completed_26.json").read_text(encoding="utf-8")))
+    mem_trap["runs"].insert(0, {
+        "id": 47900536486, "run_number": 7, "name": "Project memory check",
+        "path": ".github/workflows/statefile.yml", "head_sha": "edec26cf72128c78ac7aaa58af856edf84710b82",
+        "status": "completed", "conclusion": "startup_failure", "steps": [],
+    })
+    mem_res = audit(mem_trap, repo)
+    if any(n.startswith("MEMORY_CI_NOT_GREEN(#7") and "startup_failure" in n for n in mem_res["notes"]):
+        print("SELFTEST_MEM_CI_NOTE_OK #7 startup_failure surfaced next to PIPELINE_OK")
+    else:
+        print(f"SELFTEST_FAIL memory_ci_note: notes={mem_res['notes']}", file=sys.stderr)
+        all_ok = False
     if all_ok:
         print(f"SELFTEST_OK cases={len(cases_doc['cases'])}")
         return 0
