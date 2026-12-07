@@ -343,7 +343,10 @@ def main() -> int:
         if " -> " in path_part:
             path_part = path_part.split(" -> ", 1)[1]
         path_part = path_part.strip().strip('"')
-        if path_part not in to_stage and not path_part.startswith("memory-"):
+        covered = path_part in to_stage or (
+            path_part.endswith("/") and any(t.startswith(path_part) for t in to_stage)
+        )
+        if not covered and not path_part.startswith("memory-"):
             remaining_dirty.append(path_part)
 
     chain = list(sess_data.get("checkpoints") or [])

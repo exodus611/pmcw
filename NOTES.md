@@ -20,7 +20,7 @@ Status — verified 2026-12-07
 
 ## Now
 
-- 2026-12-07T18:34:01Z — T0 Master Block v5.6 в pmcw: memory trio, AGENTS, verbatim docs/, tools (pre-commit statefile 7d + check_skills + releasecheck secrets/archives), public statefile.yml; 46 тестов и selftest 7/7 зелёные; 2 битые ссылки ml/README.md → examples подтверждены и чинятся side-веткой
+- 2026-12-07T18:41:32Z — Forward-fix к 9a77f39: dirty_files больше не считает свёрнутые untracked dir/ грязными, когда их файлы staged (dirty_files=[]); T6 untracked-T0 регрессия red 6/1/0 → green 7/0/0; daily-scan не затрагивается
 
 ## In flight
 
@@ -57,6 +57,6 @@ Status — verified 2026-12-07
 
 ## Recent sessions
 
+- 2026-12-07 — Forward fix for 9a77f39: dirty_files collapsed-dir prefix match + T6 untracked-T0 regression (selftest 7/0/0)
 - 2026-12-07 — T0 Master Block v5.6: memory trio, AGENTS.md, verbatim docs/, tools/ (from polyquant 916dc4f), .claude/skills link, public statefile.yml (7d, R1-R6 range, check_skills); 46 pytest + selftest 7/7 green
 - 2026-12-07 — T0 Master Block v5.6 install in `pmcw` (memory trio, AGENTS, docs, tools, statefile.yml).
-- 2026-12-07 — Run #25 green on `16a2f18`: 5,730 dataset rows, challenger `SHADOW_ONLY` (30/60, −$19.31), watchlist `TuotuoGood` + `ZZXZZ`.

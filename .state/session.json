@@ -3,8 +3,8 @@
   "repository": "exodus611/pmcw",
   "branch": "main",
   "phase": "working",
-  "updated_utc": "2026-12-07T18:34:01Z",
-  "next_action": "Перенести 5 чистых файлов pmcw-ml/examples в ml/examples/ и пометить исторический v3-срез в ml/README.md на agent-complete/* (без запуска daily-scan); затем T0 v5.6 в pmcw-private без workflows",
+  "updated_utc": "2026-12-07T18:41:32Z",
+  "next_action": "Пересобрать ветку ml/examples поверх этого main (6b0054f superseded, remote не удаляется), затем forward-fix в pmcw-private main; наблюдать Project memory check",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,16 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "T0 Master Block v5.6 в pmcw: memory trio, AGENTS, verbatim docs/, tools (pre-commit statefile 7d + check_skills + releasecheck secrets/archives), public statefile.yml; 46 тестов и selftest 7/7 зелёные; 2 битые ссылки ml/README.md → examples подтверждены и чинятся side-веткой",
-  "base": "16a2f188090a407230dccd3cf5caf7e0bb524bb9",
-  "dirty_files": [
-    ".agents/",
-    ".claude/",
-    ".state/",
-    "docs/",
-    "tools/"
-  ],
+  "now": "Forward-fix к 9a77f39: dirty_files больше не считает свёрнутые untracked dir/ грязными, когда их файлы staged (dirty_files=[]); T6 untracked-T0 регрессия red 6/1/0 → green 7/0/0; daily-scan не затрагивается",
+  "base": "9a77f39abe8284511ada77af7ba2f8b99e9b05a4",
+  "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "9a77f39abe8284511ada77af7ba2f8b99e9b05a4",
+      "updated_utc": "2026-12-07T18:34:01Z"
+    },
     {
       "sha": "16a2f188090a407230dccd3cf5caf7e0bb524bb9",
       "updated_utc": "2026-12-07T18:32:27Z"

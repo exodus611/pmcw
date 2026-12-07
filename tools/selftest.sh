@@ -201,7 +201,8 @@ cp "$STATEFILE_PY" "$RELEASECHECK_PY" "$D6/tools/vendor/"
   git config user.name "owner-init"
   git config user.email "owner@example.com"
   bash "$SCAFFOLD_SH" --quiet
-  git add .
+  echo "base" > base_seed.txt
+  git add base_seed.txt
   git commit -q -m "baseline"
   git remote add origin "https://github.com/exodus611/selftest-v56.git"
   git config "url.$BARE6.insteadOf" "https://github.com/exodus611/selftest-v56.git"
@@ -213,9 +214,12 @@ pathlib.Path("untracked_leak.py").write_text("TOK = \"" + p1 + p2 + "\"\n")
 '
 )
 T6_OK=1
+mkdir -p "$D6/docs"
+echo "guide" > "$D6/docs/guide.txt"
+FILES6=(work6.py ARCHITECTURE.md DECISIONS.md .gitignore .agents/skills/README.md .claude/skills docs/guide.txt tools/checkpoint.py tools/check_skills.py tools/check_state_sync.py tools/vendor/statefile.py tools/vendor/releasecheck.py)
 NOTES_BEFORE=$(sha256sum "$D6/NOTES.md" | awk '{print $1}')
 # Untracked leak anywhere in worktree must block commit even when not in --files, rolling back stamps
-if (cd "$D6" && python3 tools/checkpoint.py --now "T6 work" --next "T6 next" --files work6.py >/dev/null 2>&1); then
+if (cd "$D6" && python3 tools/checkpoint.py --now "T6 work" --next "T6 next" --files "${FILES6[@]}" >/dev/null 2>&1); then
   T6_OK=0
 fi
 [ "$(cd "$D6" && git log -1 --format=%s)" = "baseline" ] || T6_OK=0
@@ -226,7 +230,7 @@ rm -f "$D6/untracked_leak.py"
 (cd "$D6" && git remote set-url origin "https://github.com/not-exodus611/selftest-v56.git")
 (cd "$D6" && git config --remove-section "url.$BARE6" 2>/dev/null || true)
 (cd "$D6" && git config "url.$BARE6.insteadOf" "https://github.com/not-exodus611/selftest-v56.git")
-if (cd "$D6" && python3 tools/checkpoint.py --now "T6 work" --next "T6 next" --files work6.py --push >/dev/null 2>&1); then
+if (cd "$D6" && python3 tools/checkpoint.py --now "T6 work" --next "T6 next" --files "${FILES6[@]}" --push >/dev/null 2>&1); then
   T6_OK=0
 fi
 
@@ -235,7 +239,7 @@ fi
 (cd "$D6" && git remote set-url origin "https://github.com/exodus611/selftest-v56.git")
 (cd "$D6" && git config "url.$BARE6.insteadOf" "https://github.com/exodus611/selftest-v56.git")
 (cd "$D6" && git checkout -q -b agent-complete/main-t6)
-if ! (cd "$D6" && python3 tools/checkpoint.py --branch agent-complete/main-t6 --now "T6 work" --next "T6 next" --files work6.py --note "T6 note" --push >/dev/null 2>&1); then
+if ! (cd "$D6" && python3 tools/checkpoint.py --branch agent-complete/main-t6 --now "T6 work" --next "T6 next" --files "${FILES6[@]}" --note "T6 note" --push >/dev/null 2>&1); then
   T6_OK=0
 fi
 python3 - "$D6" "$BARE6" << 'PY' || T6_OK=0
