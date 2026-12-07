@@ -1,10 +1,10 @@
 {
   "block_version": "5.6",
   "repository": "exodus611/pmcw",
-  "branch": "agent-complete/main-2026-12-07T18-41-36Z",
+  "branch": "main",
   "phase": "working",
-  "updated_utc": "2026-12-07T18:41:39Z",
-  "next_action": "Ждать решения владельца о merge в main (запустит daily-scan, public /bin/bash) или влить со следующим кодовым изменением; выполнить forward-fix в pmcw-private",
+  "updated_utc": "2026-12-07T18:55:52Z",
+  "next_action": "Дождаться daily-scan #26 (47895909545) и ближайшего ml-hourly: проверить success/failed_steps, новый bundle в pmcw-private и сохранность протокольных файлов 7fb1a68; скиллы — только после подтверждения таблицы паттернов владельцем",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "Актуальная ветка ml/examples поверх исправленного main (заменяет superseded 6b0054f): 5 чистых примеров + ml/README v3-баннер; releasecheck 0 fail/0 warn, selftest 7/7",
-  "base": "31c661ee87ac5b14bf7d04c9754a26e02b902e90",
+  "now": "pmcw main fast-forward до 2fdbaf1 по подтверждению владельца: memory CI #47895909625 SUCCESS; daily-scan #26 (47895909545) стартовал 18:53:19Z (public $0) и идёт; main проходит --strict-release (0 fail); selftest 7/7",
+  "base": "2fdbaf1b863818f01beea22943120e487f1f168d",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "2fdbaf1b863818f01beea22943120e487f1f168d",
+      "updated_utc": "2026-12-07T18:41:39Z"
+    },
     {
       "sha": "31c661ee87ac5b14bf7d04c9754a26e02b902e90",
       "updated_utc": "2026-12-07T18:41:32Z"

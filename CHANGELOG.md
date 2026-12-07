@@ -6,3 +6,4 @@ Status — verified 2026-12-07
 - 2026-12-07 — `16a2f18`: bounded backfill universe, cold-start bootstrap from `pmcw-private`, run #25 (`47860096159`) green → `pmcw-private@3d625f9` / `fde0ee9`.
 - 2026-12-07 — `52da5ba`…`bf3bb24`: Data API v2 accounting/cursor fixes, `pmcw-ml` v0.2.0 shadow pipeline, RU rotation ledger and self-contained dashboard.
 - 2026-12-07 — Forward fix to `9a77f39`: `checkpoint.py` matched porcelain-collapsed untracked directories (`docs/`, `tools/`) literally, leaving false `dirty_files`; staged `dir/` prefixes are now covered and T6 tests an untracked T0 scaffold (red `6/1/0` → green `7/0/0`).
+- 2026-12-07 — Owner approved fast-forward `31c661e → 2fdbaf1` to `main`: `Project memory check` `47895909625` `SUCCESS`; `pmcw daily scan + ML shadow` run #26 `47895909545` started `2026-12-07T18:53:19Z` (public `$0`; result pending at save time). Fixed shell-expanded `$0` wording in `Next-Action`.
