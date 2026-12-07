@@ -3,8 +3,8 @@
   "repository": "exodus611/pmcw",
   "branch": "main",
   "phase": "working",
-  "updated_utc": "2026-12-07T19:30:20Z",
-  "next_action": "Проверить свежий GH memory CI (#8) на новом чекпоинте и слот ml-hourly 19:17 UTC (public $0), при новом коммите pmcw-private сделать fetch и перепроверить протокол; main бота и модель не двигать без отдельного да владельца",
+  "updated_utc": "2026-12-07T21:58:36Z",
+  "next_action": "После решения владельца по CONCEPT_AUDIT_RU.md: red-first метрики % нетто на сделку/PnL-to-volume/анти-скальп в scanner.py + config, убрать мгновенный open-positions ping-pong и cooldown возврата, purged walk-forward политик выхода hold/mirror/trailing против railway с +1c/+2c; public $0, без ручного ml-hourly dispatch без команды",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,24 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "Все 3 подтверждённых скилла готовы: pmcw-copy-audit в боте 70a43d5 (agent-complete, main=9af1da9 без редеплоя; live MAKER_A 2 EXPIRED, LEGACY -24.46 USD 4W/6L, ledger=77, AUDIT_OK), pmcw-pipeline-check здесь edec26c + MEMORY_CI_NOT_GREEN note, personal owner-verdict-reply в ~/.agents/skills (SELFTEST_OK cases=2, вне git). Run #26 47895909545 success -> pmcw-private 2c615a2 + e37c343 (протокол цел, workflows=0), OOS 47/60 SHADOW_ONLY. GH memory CI #7 47900536486 = startup_failure (jobs=0), локальные гейты зелёные",
-  "base": "edec26cf72128c78ac7aaa58af856edf84710b82",
-  "dirty_files": [],
+  "now": "Read-only аудит кошельков/ротации/выхода (CONCEPT_AUDIT_RU.md): TuotuoGood 0.92% PnL/vol и ml_max_ev −1.69% проходит из-за %-слепого score и min_median_closed_pnl=0; 06.12 = 11 реальных смен состава (primm 4x/29м, quqqq 9м), 07.12 = 2 (ZZXZZ снят через 2ч58м); OOS railway −9.03% vs hold +0.86% (диагностика). Memory CI #8 47901019471 success; ml-hourly active но total_count=0 (needs validation). Код/config не менялись до да владельца",
+  "base": "83f7be9d63b9ff9ae34731e96493e9392190fe0c",
+  "dirty_files": [
+    ".agents/skills/pmcw-pipeline-check/scripts/check_pipeline_audit.py",
+    ".claude/skills",
+    "tools/check_skills.py",
+    "tools/check_state_sync.py",
+    "tools/checkpoint.py",
+    "tools/repair_remote.sh",
+    "tools/resume.py",
+    "tools/scaffold.sh",
+    "tools/selftest.sh"
+  ],
   "checkpoints": [
+    {
+      "sha": "83f7be9d63b9ff9ae34731e96493e9392190fe0c",
+      "updated_utc": "2026-12-07T19:30:20Z"
+    },
     {
       "sha": "edec26cf72128c78ac7aaa58af856edf84710b82",
       "updated_utc": "2026-12-07T19:22:50Z"
