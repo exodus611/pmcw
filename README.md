@@ -1,3 +1,6 @@
+Purpose: Public PMCW wallet scanner, honest rotation ledger, and point-in-time ML shadow pipeline; private artifacts publish only to exodus611/pmcw-private.
+Status — verified 2026-12-07
+
 # pmcw
 
 Simple public-scanner / private-data pipeline:
@@ -16,11 +19,11 @@ No Railway scanner. No webhook. No public watchlist.
 
 ## Public repository contains
 
-- `scanner.py`
-- `publish_to_private_repo.py`
-- `config.json`
-- `.github/workflows/daily-scan.yml`
-- documentation
+- `scanner.py`, `rotation_tracker.py`, `replay_closed.py`, `replay_signals.py`, `export_ml_inputs.py`
+- `publish_bundle_to_private_repo.py` (one atomic Git Data commit) and `publish_to_private_repo.py`
+- `config.json`, `ml-config.json`, `ml/` (`pmcw-ml` v0.2.0: PIT features, purged walk-forward, Champion–Challenger gate, book logger)
+- `.github/workflows/daily-scan.yml` (daily 04:00 UTC + path-filtered push), `ml-hourly.yml` (every 2 h at :17 odd UTC), `statefile.yml` (memory + R1–R6 + skills gate)
+- `NOTES.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `AGENTS.md`, `docs/` (Master Block v5.6), `tools/`
 
 ## Private repository contains
 

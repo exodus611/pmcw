@@ -1,0 +1,53 @@
+name: Project memory check
+
+on:
+  push:
+  pull_request:
+    paths:
+      - 'NOTES.md'
+      - 'ARCHITECTURE.md'
+      - 'DECISIONS.md'
+      - 'CHANGELOG.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - 'GEMINI.md'
+      - 'agent.md'
+      - 'instructions.md'
+      - 'PROTOCOL.md'
+      - 'docs/PROTOCOL.md'
+      - '.cursorrules'
+      - '.cursor/rules/**'
+      - '.github/copilot-instructions.md'
+      - '.agents/skills/**'
+      - '.claude/skills/**'
+      - '.github/workflows/statefile.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  check-memory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check project memory
+        # statefile v0.2.3, pinned to an immutable commit (max-age-days=7, active commit 2026-11-26)
+        uses: exodus611/statefile@8e9dc90f98ee181b885fec72ce7f771b66d60057
+        with:
+          state-file: NOTES.md
+          max-age-days: '7'
+          strict: 'true'
+      - name: Check R1-R6 commit state sync
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            python3 tools/check_state_sync.py --range "${{ github.event.before }}..${{ github.sha }}" --strict
+          else
+            python3 tools/check_state_sync.py --commit HEAD --strict
+          fi
+      - name: Check skills library (S1-S5, W3-W5)
+        run: python3 tools/check_skills.py --strict

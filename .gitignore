@@ -17,3 +17,5 @@ scan_stats.json
 ml_data/
 ml_cache/
 *.egg-info/
+memory-*.bundle
+memory-*.patch

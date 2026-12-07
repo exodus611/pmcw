@@ -1,0 +1,62 @@
+# PMCW — project notes
+
+Status — verified 2026-12-07
+
+## Goal
+
+Находить коротких копируемых кошельков Polymarket (живые позиции ≤7 дней, честный учёт скрытых проигрышей, ликвидность для клипа $10) и публиковать атомарный приватный watchlist + ротацию + ML-shadow в `exodus611/pmcw-private` для paper/L2 бота. Definition of done для ML-перехода из тени: все шесть OOS-гейтов зелёные одновременно; до этого allowlist меняют только детерминированные правила сканера.
+
+## Repository map
+
+- `scanner.py` — discovery (3 источника), 7-ступенчатый отбор, честный WR/PF, `blocked_addresses` + динамический блок по Railway `/api/state`.
+- `rotation_tracker.py` — идемпотентный RU-журнал ротации, причины, accounting alerts, `DASHBOARD.html/md` (`profile_url` = абсолютный `https://polymarket.com/profile/<addr>`, строки ~300 и ~768).
+- `publish_bundle_to_private_repo.py` — один атомарный Git Data commit в `pmcw-private` (`base_tree`, пропуск неизменённых blob, `force: false`).
+- `export_ml_inputs.py`, `load_previous_watchlist.py`, `load_private_artifact.py` — входы бэкфилла/скоринга и холодный bootstrap из приватного репозитория.
+- `replay_closed.py`, `replay_signals.py` — screening-реплеи $10 без исторического стакана.
+- `ml/` — `pmcw-ml` v0.2.0: `accounting`, `backfill`, PIT `features`, `train` (CopyEVModel + purged walk-forward + gate), `score`, `book_logger`; `ml/README.md` содержит исторический срез v3 (38 тестов / 2,127 строк) — обновляется вместе с `ml/examples/` в side-ветке.
+- `tests/`, `ml/tests/` — 46 offline unit-тестов.
+- `.github/workflows/` — `daily-scan.yml`, `ml-hourly.yml`, `statefile.yml` (публичный runner, $0).
+- `NOTES.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `CHANGELOG.md`, `AGENTS.md`, `docs/`, `tools/`, `.agents/skills/` — память и протокол Master Block v5.6.
+
+## Now
+
+- 2026-12-07T18:34:01Z — T0 Master Block v5.6 в pmcw: memory trio, AGENTS, verbatim docs/, tools (pre-commit statefile 7d + check_skills + releasecheck secrets/archives), public statefile.yml; 46 тестов и selftest 7/7 зелёные; 2 битые ссылки ml/README.md → examples подтверждены и чинятся side-веткой
+
+## In flight
+
+- T0 v5.6: первый чекпойнт идёт в `main` (протокольные пути не запускают `daily-scan.yml`, публичный runner $0). Отдельно в `agent-complete/*` — копирование чистых `pmcw-ml/examples/` (5 файлов) в `ml/examples/` и пометка в `ml/README.md`, что цифры v3 (38 тестов / 2,127 сигналов / 11 OOS) исторические, актуальный срез — run #25.
+- Run #25 (`47860096159`, `16a2f18` → `pmcw-private@3d625f9`/`fde0ee9`, `2026-12-07T16:15:14Z`): **5,730** сигналов (v3: 2,127). Challenger OOS: 60 queued / **30 selected**, mean **−6.44%**, **−$19.31**, WR 60%, PF 0.74, CI95 **[−$2.68, +$1.20]**, +1/+2/+3¢: −$24.23 / −$28.97 / −$33.53 → **`SHADOW_ONLY`**. Rules baseline: 24 сделки, +$7.37, CI [−$1.87, +$2.28]; blind: −18.43%.
+- Выходы (`matrix_prematch_7d`, n=2,239): legacy `railway` −6.55% (maker) / −4.97% (taker+1¢) против `hold` **+3.63% / +3.08%**; на OOS-60 `railway` −6.44%/−3.89% против `hold` +30.52%/+19.07%; in-play (3,399) под legacy −23.2% → в боте v2 pre-match без +45% cap, in-play на паузе.
+- Watchlist `2026-12-07T16:02:24Z`: 665 оценено, **2/5** (`TuotuoGood`, `ZZXZZ`). `primm` снят (`no_live_open_positions`); `fg383dgjdflk2` — ручной + динамический блок (5 наших копий −$26.29); `quqqq` `RETIRED` (честный WR 55% против 100% exited-only, 45 lost −$28,907.93); кандидат `GetsOnBase` `too_young` (WR 61.8% против 100%, 21 lost −$368,764.60).
+
+## Decisions
+
+- Install record v5.6 (2026-12-07, T0, Mode A): `block_version: "5.6"`, verifiable in `docs/master-block-v5.6.txt` (sha256 `1aa887fb…a2bc`) and `docs/reference-v5.6.txt` (sha256 `4fc479b7…d067`); memory `NOTES.md`, `max-age-days: 7` (HEAD `16a2f18` committed `2026-12-07`); vendored `statefile` v0.2.3 `8e9dc90f98ee181b885fec72ce7f771b66d60057` (sha256 `05df0320f20c9bbd0d8c6829bb196e5333061ac92ed6a33df6d519ad4bf24b99`) + `releasecheck` v0.1.1 `b565180b141658b5370225f10e3775b50c36059e` (sha256 `36a114a231d51f9546f29a38365a3e040e5d133971f09147204227e11af36be0`), verified against action repos 2026-12-07; `self-test` in `polyquant-autopilot` before copying tools: `passed=7 failed=0 pending=0` (local run recorded in first checkpoint); `.github/workflows/statefile.yml` installed (public $0); `releasecheck: pending` (no versioned release dir + build command); `third_party_review.py` / `check_block.py` not installed (`master-block`/`exodus-memory` HTTP 404 unauthenticated, free reviewer keys unset → independent review not run); `.agents/skills/README.md` `0` active skills, `.claude/skills -> ../.agents/skills`, routing table awaits owner confirmation; core v5.6 supersedes reference §12/S5 sidecar changelog and `_retired/` move.
+- Архитектура и пороги отбора/ML: `DECISIONS.md`; правила бота-потребителя: `polyquant-autopilot/PMCW.md`.
+- Пуш изменений под `ml/**`, `tests/**`, `scanner.py` и др. в `main` запускает `daily-scan.yml` и публикацию в `pmcw-private` → по v5.6 идёт через `agent-complete/*` без явного «да» владельца.
+
+## Dead ends
+
+- Холодный неограниченный бэкфилл упирался в 45-минутный таймаут (#22–#24 cancelled); исправлено ограничением вселенной + bootstrap `58b97cf` + warm cache (#25 success).
+- Data API v1 — HTTP 410; `/v2/positions?status=CLOSED` без `sort_by=TIMESTAMP` сортирует `REALIZED_PNL DESC` и завышает WR; учёт только `CLOSED` прячет `REDEEMABLE_LOST`.
+- Polymarket V2 Gamma: `markets?condition_ids=` теряет V2-строки, singular `condition_id=` не фильтрует — точный lookup только через `events?slug=` + child `conditionId`/`clobTokenIds`.
+- CI-ловушки (исправлены): неэкранированный `pytest>=8,<9` в shell, дубли step `id:`, отсутствие `.ml-state` перед cache save, падение `pyarrow 26` в потоках.
+- `releasecheck links` в `pmcw`: `ml/README.md` ссылается на `examples/SAMPLE_REPORT.md` и `examples/ml_scores_example.json`, отсутствующие в дереве `pmcw` — вердикт `confirmed` (doc-дефект, не secret); файлы найдены в `/home/user/pmcw-ml/examples/` и переносятся side-веткой. JS-шаблон `${esc(w.profile_url)}` в генерируемом приватном дашборде — `rejected` (абсолютный URL из `rotation_tracker.py:300`).
+
+## Next three tasks
+
+1. Запушить T0 v5.6 в `main`, затем side-веткой `agent-complete/*` перенести `ml/examples/` (5 файлов) и пометить исторический срез v3 в `ml/README.md`; прогнать `releasecheck --strict-release` до 0 fail.
+2. Установить T0 v5.6 в `exodus611/pmcw-private` без workflows; после следующего `ml-hourly` прогона убедиться, что bundle-паблишер сохранил протокольные файлы (`base_tree`).
+3. Накапливать OOS challenger `30 → ≥60` selected trades и наблюдать первые v2 `MAKER_A`/`TAKER_B` копии; до `2027-02-03 20:14 UTC` ротировать `PRIVATE_REPO_TOKEN` (Actions) вместе с Railway `PMCW_GITHUB_TOKEN`.
+
+## External services
+
+- Polymarket Data API v2, Gamma API, CLOB `/books` — публичные рынки, сделки, позиции, расчёты, стаканы.
+- GitHub (`exodus611/pmcw` public; `exodus611/pmcw-private` private) — Actions runner/cache и приватное хранилище артефактов.
+- Railway (`polyquant-autopilot`) — read-only потребитель `pmcw-private` и публичный `/api/state` paper-копий для динамического блока.
+
+## Recent sessions
+
+- 2026-12-07 — T0 Master Block v5.6: memory trio, AGENTS.md, verbatim docs/, tools/ (from polyquant 916dc4f), .claude/skills link, public statefile.yml (7d, R1-R6 range, check_skills); 46 pytest + selftest 7/7 green
+- 2026-12-07 — T0 Master Block v5.6 install in `pmcw` (memory trio, AGENTS, docs, tools, statefile.yml).
+- 2026-12-07 — Run #25 green on `16a2f18`: 5,730 dataset rows, challenger `SHADOW_ONLY` (30/60, −$19.31), watchlist `TuotuoGood` + `ZZXZZ`.
