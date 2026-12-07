@@ -20,7 +20,7 @@ Status — verified 2026-12-07
 
 ## Now
 
-- 2026-12-07T21:58:36Z — Read-only аудит кошельков/ротации/выхода (CONCEPT_AUDIT_RU.md): TuotuoGood 0.92% PnL/vol и ml_max_ev −1.69% проходит из-за %-слепого score и min_median_closed_pnl=0; 06.12 = 11 реальных смен состава (primm 4x/29м, quqqq 9м), 07.12 = 2 (ZZXZZ снят через 2ч58м); OOS railway −9.03% vs hold +0.86% (диагностика). Memory CI #8 47901019471 success; ml-hourly active но total_count=0 (needs validation). Код/config не менялись до да владельца
+- 2026-12-07T22:06:32Z — Исправлен live-промах шва pmcw-pipeline-check (22:02Z): 4 memory CI (#9..#6) вытеснили daily #26 из /actions/runs?per_page=4 -> ложный DAILY_RUN_MISSING; red tests/test_pipeline_audit_fetch.py поймал, fix объединяет per-workflow ленты daily-scan/statefile и показывает MEMORY_CI_RECENT_NOT_GREEN(#7). 47 passed (tests+ml/tests), live PIPELINE_OK. Торговый код/config сканера не менялись
 
 ## In flight
 
@@ -59,6 +59,6 @@ Status — verified 2026-12-07
 
 ## Recent sessions
 
+- 2026-12-07 — Live 22:02Z false DAILY_RUN_MISSING after 4 Project memory check runs (#9..#6) pushed daily #26 out of /actions/runs?per_page=4; red tests/test_pipeline_audit_fetch.py -> per-workflow daily-scan/statefile feeds, jobs fetched only for daily (<=2 calls), MEMORY_CI_RECENT_NOT_GREEN(#7) -> 47 passed, selftest cases=3, live PIPELINE_OK
 - 2026-12-07 — Read-only audit: TuotuoGood 0.92% PnL/vol + ml_max_ev -1.69% passes WR/PF score; roster set changes 06.12=11 (primm 4x/29m, quqqq 9m), 07.12=2; instant open_positions hard-kicks + unfiltered dust positions marked superseded pending owner yes; OOS paired diagnostic railway -9.03% vs hold +0.86% (-9.48pp); memory CI #8 47901019471 success; ml-hourly active with 0 runs (needs validation); selftest 7/0/0
 - 2026-12-07 — Red memory_ci_note -> NOTE MEMORY_CI_NOT_GREEN + SELFTEST_MEM_CI_NOTE_OK + SELFTEST_OK cases=3 after GH #7 47900536486 startup_failure (jobs=0, billable={}); record run #26 47895909545 success -> private 2c615a2+e37c343 (OOS 47<60 SHADOW_ONLY), bot 70a43d5 side branch (live MAKER_A 2 EXPIRED, ledger=77, AUDIT_OK) and personal owner-verdict-reply; remove task-created ml/.pytest_cache (releasecheck 0 fail, 0 warn)
-- 2026-12-07 — Add pmcw-pipeline-check (owner confirm_3, priority 4): calls real decide_promotion + PipelineConfig, maps Jobs API steps around Set up job/Post wrappers to YAML ids, guards trigger paths, atomic bundle allowlist, private protocol files, 0 private workflows and PAT 2027-02-03T20:14Z; red naive/path/step-offset -> SELFTEST_OK cases=3; run #26 47895909545 success -> pmcw-private 2c615a2+e37c343 PIPELINE_OK; 46 passed, selftest 7/0/0

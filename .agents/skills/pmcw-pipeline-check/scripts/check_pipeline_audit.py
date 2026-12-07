@@ -64,18 +64,70 @@ def _gh_json(url: str) -> dict[str, Any]:
         return json.load(resp)
 
 
+RUN_FIELDS = ("id", "run_number", "name", "workflow_id", "path", "head_sha", "status", "conclusion", "created_at")
+STATEFILE_PATH = ".github/workflows/statefile.yml"
+
+
+def _run_brief(r: dict[str, Any]) -> dict[str, Any]:
+    item = {k: r.get(k) for k in RUN_FIELDS}
+    item["jobs_url"] = r.get("jobs_url")
+    item["steps"] = []
+    return item
+
+
+def _is_daily(r: dict[str, Any]) -> bool:
+    return r.get("path") == DAILY_PATH or r.get("name") == DAILY_NAME
+
+
+def _is_memory(r: dict[str, Any]) -> bool:
+    return r.get("path") == STATEFILE_PATH or r.get("name") == "Project memory check"
+
+
 def fetch_public_runs(per_page: int = 4) -> list[dict[str, Any]]:
-    raw = _gh_json(f"https://api.github.com/repos/exodus611/pmcw/actions/runs?per_page={per_page}")
+    """Merge global page-1 with per-workflow feeds; hydrate jobs only for daily runs.
+
+    Global `/actions/runs?per_page=4` goes blind as soon as 4+ `Project memory
+    check` runs sit above the latest `daily-scan` (seen live 2026-12-07 22:02Z).
+    """
+    base = "https://api.github.com/repos/exodus611/pmcw/actions"
+    general = [_run_brief(r) for r in _gh_json(f"{base}/runs?per_page={per_page}").get("workflow_runs", [])]
+    daily_feed = [_run_brief(r) for r in _gh_json(f"{base}/workflows/daily-scan.yml/runs?per_page=2").get("workflow_runs", [])]
+    mem_feed = [_run_brief(r) for r in _gh_json(f"{base}/workflows/statefile.yml/runs?per_page=5").get("workflow_runs", [])]
+
+    # Keep global order for other workflows; per-workflow feeds own their own order.
     out: list[dict[str, Any]] = []
-    for r in raw.get("workflow_runs", []):
-        item = {k: r.get(k) for k in ("id", "run_number", "name", "workflow_id", "path", "head_sha", "status", "conclusion", "created_at")}
-        jobs = _gh_json(r["jobs_url"]).get("jobs", [])
-        item["steps"] = [
-            {"number": s.get("number"), "name": s.get("name"), "status": s.get("status"), "conclusion": s.get("conclusion")}
-            for s in (jobs[0].get("steps", []) if jobs else [])
-        ]
-        out.append(item)
-    return out
+    inserted_daily = inserted_mem = False
+    for item in general:
+        if _is_daily(item):
+            if not inserted_daily:
+                out.extend(daily_feed)
+                inserted_daily = True
+        elif _is_memory(item):
+            if not inserted_mem:
+                out.extend(mem_feed)
+                inserted_mem = True
+        else:
+            out.append(item)
+    if not inserted_daily:
+        out.extend(daily_feed)
+    if not inserted_mem:
+        out.extend(mem_feed)
+
+    seen: set[int] = set()
+    deduped: list[dict[str, Any]] = []
+    for item in out:
+        rid = int(item["id"])
+        if rid in seen:
+            continue
+        seen.add(rid)
+        if _is_daily(item) and item.get("jobs_url"):
+            jobs = _gh_json(item["jobs_url"]).get("jobs", [])
+            item["steps"] = [
+                {"number": s.get("number"), "name": s.get("name"), "status": s.get("status"), "conclusion": s.get("conclusion")}
+                for s in (jobs[0].get("steps", []) if jobs else [])
+            ]
+        deduped.append(item)
+    return deduped
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -309,6 +361,14 @@ def audit(data: dict[str, Any], repo: Path) -> dict[str, Any]:
         lines.append(f"Memory CI (отдельно от сканера): последний #{m0.get('run_number')} ({m0.get('id')}) @ {str(m0.get('head_sha'))[:7]} = {mstate}")
         if m0.get("status") != "completed" or m0.get("conclusion") != "success":
             notes.append(f"MEMORY_CI_NOT_GREEN(#{m0.get('run_number')} {m0.get('id')} @ {str(m0.get('head_sha'))[:7]} = {mstate}; PIPELINE_OK относится к конвейеру сканера, не к этому CI)")
+        for mr in mem[1:5]:
+            if mr.get("status") == "completed" and mr.get("conclusion") == "success":
+                continue
+            rstate = f"{mr.get('status')}/{mr.get('conclusion')}"
+            notes.append(
+                f"MEMORY_CI_RECENT_NOT_GREEN(#{mr.get('run_number')} {mr.get('id')} @ {str(mr.get('head_sha'))[:7]} = {rstate}; "
+                f"последний #{m0.get('run_number')} = {mstate})"
+            )
 
     # 3. OOS champion-challenger gate: call the real decide_promotion from train.py.
     PipelineConfig, decide_promotion = _real_gate(repo)
