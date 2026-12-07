@@ -33,6 +33,7 @@ jobs:
 
       - name: Install dependencies
         run: |
+          mkdir -p .ml-state .ml-output/logs .ml-input/private
           python -m pip install -r requirements.txt
           python -m pip install -e ./ml
 
@@ -51,29 +52,59 @@ jobs:
           PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
           PRIVATE_BRANCH: main
           PRIVATE_WATCHLIST_PATH: watchlist.json
-        run: python load_previous_watchlist.py .scan-output/watchlist.json
+        run: |
+          python load_previous_watchlist.py .scan-output/watchlist.json
+          PRIVATE_REMOTE_PATH=scan_stats.json python load_private_artifact.py .scan-output/scan_stats.json
+          PRIVATE_REMOTE_PATH=ml/rotation.json python load_private_artifact.py .ml-input/private/rotation.json
+          PRIVATE_REMOTE_PATH=ml/ml_scores.json python load_private_artifact.py .ml-output/ml_scores.json
+          PRIVATE_REMOTE_PATH=ml/challenger_report.json python load_private_artifact.py .ml-state/data/challenger/report.json
+          PRIVATE_REMOTE_PATH=ml/run_status.json python load_private_artifact.py .ml-input/private/run_status.json
+          if [ ! -f .ml-input/private/rotation.json ] && [ -f .ml-state/data/rotation.json ]; then
+            cp .ml-state/data/rotation.json .ml-input/private/rotation.json
+          fi
+          if [ ! -f .ml-input/private/run_status.json ] && [ -f .ml-state/data/run_status_latest.json ]; then
+            cp .ml-state/data/run_status_latest.json .ml-input/private/run_status.json
+          fi
 
       - name: Export candidates + Railway paper copies
         run: python export_ml_inputs.py --scan-dir .scan-output --output-dir .ml-input
 
       - name: Shadow score + append live orderbook snapshots
         run: |
+          set -o pipefail
           pmcw-ml --config ml-config.json score \
             --candidates .ml-input/candidates.json \
             --paper-copies .ml-input/paper_copies.json \
             --mode shadow \
             --log-books .ml-state/data/book_snapshots.parquet \
-            --out .ml-output/signals_hourly.json
+            --out .ml-output/signals_hourly.json 2>&1 | tee .ml-output/logs/score.log
 
       - name: Publish hourly shadow scores privately (single commit, skipped if unchanged)
         env:
           PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
           PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
           PRIVATE_BRANCH: main
-        run: python publish_bundle_to_private_repo.py ml/signals_hourly.json=.ml-output/signals_hourly.json
+        run: |
+          if [ ! -f .ml-output/ml_scores.json ]; then cp .ml-output/signals_hourly.json .ml-output/ml_scores.json; fi
+          if [ -f .ml-input/private/run_status.json ]; then cp .ml-input/private/run_status.json .ml-output/run_status.json; fi
+          python rotation_tracker.py \
+            --scan-dir .scan-output \
+            --ml-dir .ml-output \
+            --state-dir .ml-state/data \
+            --history-in .ml-input/private/rotation.json \
+            --history-out .ml-output/rotation.json \
+            --html-out .ml-output/DASHBOARD.html \
+            --md-out .ml-output/DASHBOARD.md
+          cp .ml-output/rotation.json .ml-state/data/rotation.json
+          python publish_bundle_to_private_repo.py \
+            ml/signals_hourly.json=.ml-output/signals_hourly.json \
+            ml/rotation.json=.ml-output/rotation.json \
+            ml/DASHBOARD.html=.ml-output/DASHBOARD.html \
+            ml/DASHBOARD.md=.ml-output/DASHBOARD.md
 
       - name: Save updated book log & API cache
         if: always()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: .ml-state

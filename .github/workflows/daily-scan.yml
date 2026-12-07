@@ -10,6 +10,9 @@ on:
       - "scanner.py"
       - "config.json"
       - "export_ml_inputs.py"
+      - "rotation_tracker.py"
+      - "load_private_artifact.py"
+      - "tests/**"
       - "publish_bundle_to_private_repo.py"
       - "ml-config.json"
       - "ml/**"
@@ -30,9 +33,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout public scanner code
+        id: checkout
         uses: actions/checkout@v4
 
       - name: Set up Python
+        id: setup_python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -42,15 +47,18 @@ jobs:
             ml/requirements-ml.txt
 
       - name: Install dependencies (scanner + pmcw-ml)
+        id: install
         run: |
           mkdir -p .ml-state .ml-output/logs
           python -m pip install -r requirements.txt
           python -m pip install -e ./ml 'pytest>=8,<9'
 
       - name: Run unit tests (scanner + ML)
+        id: tests
         run: python -m pytest tests ml/tests -q
 
       - name: Restore warm ML cache (SQLite API cache + dataset + models)
+        id: restore_cache
         uses: actions/cache/restore@v4
         with:
           path: .ml-state
@@ -60,6 +68,7 @@ jobs:
             pmcw-ml-state-
 
       - name: Load previous private watchlist
+        id: load_watchlist
         env:
           PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
           PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
@@ -67,25 +76,47 @@ jobs:
           PRIVATE_WATCHLIST_PATH: watchlist.json
         run: python load_previous_watchlist.py .scan-output/previous-watchlist.json
 
+      - name: Load previous rotation ledger from private repo
+        id: load_rotation
+        env:
+          PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
+          PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
+          PRIVATE_BRANCH: main
+          PRIVATE_REMOTE_PATH: ml/rotation.json
+        run: |
+          mkdir -p .ml-input
+          python load_private_artifact.py .ml-input/rotation.json
+          if [ ! -f .ml-input/rotation.json ] && [ -f .ml-state/data/rotation.json ]; then
+            cp .ml-state/data/rotation.json .ml-input/rotation.json
+          fi
+          if [ -f .ml-state/data/run_status_latest.json ]; then
+            cp .ml-state/data/run_status_latest.json .ml-output/run_status.json
+          fi
+
       - name: Run scanner
+        id: scanner
         run: |
           set -o pipefail
           python scanner.py --config config.json --output-dir .scan-output --previous-watchlist .scan-output/previous-watchlist.json 2>&1 | tee .ml-output/logs/scanner.log
 
       - name: Export ML scoring inputs (watchlist + Railway paper copies)
+        id: export_inputs
         run: python export_ml_inputs.py --scan-dir .scan-output --output-dir .ml-input
 
       - name: Incremental counterfactual backfill (PIT, Railway replay parity)
+        id: backfill
         run: |
           set -o pipefail
           pmcw-ml --config ml-config.json backfill --workers 4 --append 2>&1 | tee .ml-output/logs/backfill.log
 
       - name: Purged walk-forward training + champion-challenger gate
+        id: train
         run: |
           set -o pipefail
           pmcw-ml --config ml-config.json train 2>&1 | tee .ml-output/logs/train.log
 
       - name: Shadow scoring of candidates + live orderbook snapshots
+        id: score
         run: |
           set -o pipefail
           pmcw-ml --config ml-config.json score \
@@ -95,7 +126,22 @@ jobs:
             --log-books .ml-state/data/book_snapshots.parquet \
             --out .ml-output/ml_scores.json 2>&1 | tee .ml-output/logs/score.log
 
+      - name: Build rotation ledger + Russian HTML dashboard
+        id: rotation
+        run: |
+          python rotation_tracker.py \
+            --scan-dir .scan-output \
+            --ml-dir .ml-output \
+            --state-dir .ml-state/data \
+            --history-in .ml-input/rotation.json \
+            --history-out .ml-output/rotation.json \
+            --html-out .ml-output/DASHBOARD.html \
+            --md-out .ml-output/DASHBOARD.md
+          mkdir -p .ml-state/data
+          cp .ml-output/rotation.json .ml-state/data/rotation.json
+
       - name: Publish watchlist + ML artifacts to private repo in ONE atomic commit
+        id: publish_bundle
         env:
           PRIVATE_REPO_TOKEN: ${{ secrets.PRIVATE_REPO_TOKEN }}
           PRIVATE_REPO: ${{ secrets.PRIVATE_REPO }}
@@ -108,9 +154,13 @@ jobs:
             ml/LATEST_REPORT.md=.ml-state/data/LATEST_REPORT.md \
             ml/challenger_report.json=.ml-state/data/challenger/report.json \
             ml/dataset.parquet=.ml-state/data/dataset.parquet \
-            ml/challenger_model.joblib=.ml-state/data/challenger/model.joblib
+            ml/challenger_model.joblib=.ml-state/data/challenger/model.joblib \
+            ml/rotation.json=.ml-output/rotation.json \
+            ml/DASHBOARD.html=.ml-output/DASHBOARD.html \
+            ml/DASHBOARD.md=.ml-output/DASHBOARD.md
 
       - name: Check private repo for push-triggered workflows (shared quota guard)
+        id: quota_guard
         if: always()
         continue-on-error: true
         env:
@@ -135,6 +185,7 @@ jobs:
           PY
 
       - name: Publish machine-readable run status (even on step failure)
+        id: run_status
         if: always()
         continue-on-error: true
         env:
@@ -169,6 +220,9 @@ jobs:
           p = pathlib.Path(".ml-output/run_status.json")
           p.parent.mkdir(parents=True, exist_ok=True)
           p.write_text(json.dumps(out, indent=2), encoding="utf-8")
+          cache_p = pathlib.Path(".ml-state/data/run_status_latest.json")
+          cache_p.parent.mkdir(parents=True, exist_ok=True)
+          cache_p.write_text(json.dumps(out, indent=2), encoding="utf-8")
           chunks = [json.dumps(out, indent=2)]
           for lf in sorted(log_dir.glob("*.log")) if log_dir.exists() else []:
               lines = lf.read_text(errors="replace").splitlines()
@@ -182,10 +236,12 @@ jobs:
           fi
 
       - name: Ensure ML state dir exists for cache save
+        id: ensure_state
         if: always()
         run: mkdir -p .ml-state
 
       - name: Save warm ML cache
+        id: save_cache
         if: always()
         continue-on-error: true
         uses: actions/cache/save@v4
@@ -194,5 +250,6 @@ jobs:
           key: pmcw-ml-state-${{ github.run_id }}
 
       - name: Remove temporary output
+        id: cleanup
         if: always()
         run: rm -rf .scan-output .ml-input .ml-output
