@@ -41,32 +41,41 @@ def publish(watchlist_path: Path) -> None:
         "X-GitHub-Api-Version": "2022-11-28",
     }
 
-    sha = None
-    for attempt in range(3):
+    timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    result = None
+    # Re-fetch SHA on every attempt so concurrent commits (dashboard / hourly ML)
+    # producing HTTP 409/422 are retried cleanly instead of failing the workflow.
+    for attempt in range(5):
+        sha = None
         existing = requests.get(url, headers=headers, params={"ref": branch}, timeout=20)
         if existing.status_code == 200:
             sha = existing.json().get("sha")
-            break
-        if existing.status_code == 404:
+        elif existing.status_code == 404:
             sha = None
-            break
-        if existing.status_code in (429, 500, 502, 503, 504):
+        elif existing.status_code in (429, 500, 502, 503, 504):
             time.sleep(2**attempt)
             continue
-        existing.raise_for_status()
+        else:
+            existing.raise_for_status()
 
-    timestamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    payload = {
-        "message": f"Update watchlist {timestamp}",
-        "content": content,
-        "branch": branch,
-    }
-    if sha:
-        payload["sha"] = sha
+        payload = {
+            "message": f"Update {remote_path} {timestamp}",
+            "content": content,
+            "branch": branch,
+        }
+        if sha:
+            payload["sha"] = sha
 
-    response = requests.put(url, headers=headers, json=payload, timeout=30)
-    response.raise_for_status()
-    result = response.json()
+        response = requests.put(url, headers=headers, json=payload, timeout=60)
+        if response.status_code in (409, 422) and attempt < 4:
+            time.sleep(1.5 * (attempt + 1))
+            continue
+        response.raise_for_status()
+        result = response.json()
+        break
+
+    if result is None:
+        raise RuntimeError(f"Failed to publish {remote_path} after retries")
     print(
         f"Published {remote_path} to {repo}@{branch}: "
         f"{result.get('commit', {}).get('sha', '')[:12]}"

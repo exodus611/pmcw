@@ -54,6 +54,42 @@ def median(values: Iterable[float]) -> Optional[float]:
     return statistics.median(vals) if vals else None
 
 
+def extract_next_cursor(payload: Dict[str, Any]) -> Optional[str]:
+    """Data API v2 nests next_cursor under `pagination`; keep legacy fallback for mocks."""
+    pagination = payload.get("pagination")
+    if isinstance(pagination, dict) and pagination.get("next_cursor"):
+        return str(pagination["next_cursor"])
+    top = payload.get("next_cursor")
+    return str(top) if top else None
+
+
+def normal_cdf(x: float) -> float:
+    return 0.5 * math.erfc(-x / math.sqrt(2.0))
+
+
+def posterior_prob_positive_ev(
+    returns: List[float],
+    prior_mean: float = -0.05,
+    prior_kappa: float = 8.0,
+    prior_var: float = 0.25,
+) -> float:
+    """Conjugate Normal-Normal posterior P(E[copy return] > 0), stdlib-only."""
+    vals = [float(r) for r in returns if math.isfinite(float(r))]
+    n = len(vals)
+    prec0 = prior_kappa / prior_var
+    if n == 0:
+        mean_n, prec_n = prior_mean, prec0
+    else:
+        var_r = statistics.variance(vals) if n > 1 else prior_var
+        var_r = max(var_r, 1e-4)
+        prec_n = prec0 + n / var_r
+        mean_n = (prec0 * prior_mean + sum(vals) / var_r) / prec_n
+    sd_n = math.sqrt(1.0 / prec_n)
+    if sd_n <= 0:
+        return 1.0 if mean_n > 0 else 0.0
+    return 1.0 - normal_cdf((0.0 - mean_n) / sd_n)
+
+
 class RateLimiter:
     """Small global limiter so GitHub Actions does not burst the public API."""
 
@@ -129,6 +165,38 @@ class ApiClient:
 
     def book(self, token_id: str) -> Dict[str, Any]:
         return self.get(f"{self.clob_base}/book", {"token_id": token_id})
+
+    def post(self, url: str, body: Any) -> Any:
+        last_error: Optional[str] = None
+        for attempt in range(self.max_retries):
+            self.limiter.wait()
+            try:
+                with self._count_lock:
+                    self.request_count += 1
+                response = self.session().post(url, json=body, timeout=self.timeout)
+                if response.status_code == 200:
+                    return response.json()
+                if response.status_code == 429 or 500 <= response.status_code < 600:
+                    time.sleep(min(20.0, 1.5 * (2**attempt)) + 0.2)
+                    last_error = f"HTTP {response.status_code}: {response.text[:200]}"
+                    continue
+                last_error = f"HTTP {response.status_code}: {response.text[:300]}"
+                break
+            except requests.RequestException as exc:
+                last_error = repr(exc)
+                time.sleep(min(20.0, 1.5 * (2**attempt)) + 0.2)
+        raise RuntimeError(last_error or "post failed")
+
+    def books(self, token_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        out: Dict[str, Dict[str, Any]] = {}
+        ids = list(dict.fromkeys(t for t in token_ids if t))
+        for i in range(0, len(ids), 200):
+            chunk = ids[i : i + 200]
+            rows = self.post(f"{self.clob_base}/books", [{"token_id": t} for t in chunk])
+            for row in rows or []:
+                if row.get("asset_id"):
+                    out[str(row["asset_id"])] = row
+        return out
 
 
 def dedupe_trades(rows: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -230,6 +298,7 @@ def discover_recent_traders(client: ApiClient, config: Dict[str, Any]) -> List[D
             "filter_amount": int(cfg.get("min_trade_usdc", 1000)),
         }
         if cursor:
+            # v2 requires restating identical filters; cursor-only re-anchors the feed.
             params["cursor"] = cursor
         try:
             payload = client.api("trades", params)
@@ -249,7 +318,7 @@ def discover_recent_traders(client: ApiClient, config: Dict[str, Any]) -> List[D
             item["tokens"].add(row.get("token_id") or row.get("condition_id"))
             if row.get("name"):
                 item["names"].add(row["name"])
-        cursor = payload.get("next_cursor")
+        cursor = extract_next_cursor(payload)
         if not cursor:
             break
 
@@ -430,15 +499,66 @@ def fetch_copy_performance_blocks(config: Dict[str, Any]) -> tuple[Dict[str, str
                 f"Poor PMCW paper/L2 copy performance: {closed} closed copies, "
                 f"PnL ${pnl:.2f}, return {return_pct:.1%}"
             )
+
+    # Early Bayesian / loss-streak stop on individual PMCW copy returns:
+    # do not wait for 5 closed copies when posterior edge is already negative.
+    early = cfg.get("early_bayes") or {}
+    if early.get("enabled"):
+        early_min = max(2, int(early.get("min_closed_copies", 2)))
+        max_p_ev = float(early.get("max_prob_positive_ev", 0.15))
+        max_streak = max(2, int(early.get("max_consecutive_losses", 3)))
+        returns_by_wallet: Dict[str, List[Dict[str, Any]]] = collections.defaultdict(list)
+        known_prefixes = [
+            str(r.get("address") or "").lower()
+            for r in rows
+            if str(r.get("address") or "").startswith("0x")
+        ]
+        for pos in payload.get("closed_positions") or []:
+            if str(pos.get("sleeve") or "").upper() != "PMCW":
+                continue
+            cost = fnum(pos.get("cost_usd"))
+            realized = fnum(pos.get("realized_pnl_usd"))
+            if not cost or cost <= 0 or realized is None:
+                continue
+            ref = str(pos.get("source_ref") or "").lower()
+            addr = next((a for a in known_prefixes if a[:8] in ref), None)
+            if not addr:
+                continue
+            returns_by_wallet[addr].append(
+                {"closed_at": int(fnum(pos.get("closed_at")) or 0), "ret": realized / cost}
+            )
+        for addr, items in returns_by_wallet.items():
+            if addr in blocked:
+                continue
+            items.sort(key=lambda x: x["closed_at"])
+            rets = [x["ret"] for x in items]
+            if len(rets) >= max_streak and all(r <= -0.10 for r in rets[-max_streak:]):
+                blocked[addr] = (
+                    f"Early PMCW copy block: {max_streak} consecutive losses <= -10% "
+                    f"(last returns {', '.join(f'{r:.0%}' for r in rets[-max_streak:])})"
+                )
+                continue
+            if len(rets) >= early_min:
+                p_ev = posterior_prob_positive_ev(rets)
+                if p_ev < max_p_ev:
+                    blocked[addr] = (
+                        f"Early Bayesian PMCW block: {len(rets)} closed copies, "
+                        f"posterior P(EV>0)={p_ev:.1%} < {max_p_ev:.0%}"
+                    )
     return blocked, None
 
 def closed_position_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Качество закрытых сделок, а не только суммарный PnL кошелька."""
+    """Качество завершённых сделок (exited + settled unredeemed losers).
+
+    Для непогашенных рассчитанных лузеров `realized_pnl` часто равен ~0 (их не
+    redeem'ят за $0), а реальный убыток сидит в `total_pnl`. Поэтому `total_pnl`
+    имеет приоритет, если он присутствует; иначе берём `realized_pnl`.
+    """
     pnls = []
     for row in rows:
-        value = fnum(row.get("realized_pnl"))
+        value = fnum(row.get("total_pnl"))
         if value is None:
-            value = fnum(row.get("total_pnl"))
+            value = fnum(row.get("realized_pnl"))
         if value is not None and math.isfinite(value):
             pnls.append(value)
     if not pnls:
@@ -465,20 +585,125 @@ def closed_position_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         "gross_loss_usd": round(gross_loss, 2),
     }
 
-def orderbook_metrics(client: ApiClient, trades: List[Dict[str, Any]], cfg: Dict[str, Any]) -> Dict[str, Any]:
+def fetch_position_pages(
+    client: ApiClient,
+    address: str,
+    status: str,
+    limit: int,
+    sort_by: str = "TIMESTAMP",
+) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    cursor = None
+    while len(rows) < limit:
+        params: Dict[str, Any] = {
+            "user": address,
+            "status": status,
+            "limit": min(500, limit - len(rows)),
+            "sort_by": sort_by,
+            "sort_direction": "DESC",
+        }
+        if cursor:
+            params["cursor"] = cursor
+        payload = client.api("positions", params)
+        batch = payload.get("data") or []
+        if not batch:
+            break
+        rows.extend(batch)
+        cursor = extract_next_cursor(payload)
+        if not cursor:
+            break
+    return rows[:limit]
+
+
+def fetch_settled_closed_positions(
+    client: ApiClient,
+    address: str,
+    limit: int,
+    include_unredeemed_losers: bool = True,
+) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Объединяет CLOSED и REDEEMABLE_LOST без двойного счёта.
+
+    Проигравшие токены стоят $0 и почти никогда не redeem'ятся, поэтому без
+    REDEEMABLE_LOST win rate систематически завышен (наблюдалось 68–90% вместо ~35%).
+    """
+    closed = fetch_position_pages(client, address, "CLOSED", limit, sort_by="TIMESTAMP")
+    for r in closed:
+        r["_pos_status"] = "CLOSED"
+    lost: List[Dict[str, Any]] = []
+    lost_error = None
+    if include_unredeemed_losers:
+        try:
+            lost = fetch_position_pages(client, address, "REDEEMABLE_LOST", limit, sort_by="TIMESTAMP")
+            for r in lost:
+                r["_pos_status"] = "REDEEMABLE_LOST"
+        except Exception as exc:
+            lost_error = str(exc)
+            print(f"[settled] {address[:10]} REDEEMABLE_LOST unavailable: {exc}", file=sys.stderr)
+
+    exited_pnls = [fnum(r.get("total_pnl")) if fnum(r.get("total_pnl")) is not None else fnum(r.get("realized_pnl")) for r in closed]
+    exited_vals = [v for v in exited_pnls if v is not None]
+    exited_wr = round(sum(1 for v in exited_vals if v > 0) / len(exited_vals), 4) if exited_vals else None
+    lost_pnls = [fnum(r.get("total_pnl")) or 0.0 for r in lost]
+
+    by_key: Dict[tuple, Dict[str, Any]] = {}
+    for r in closed + lost:
+        key = (r.get("condition_id"), r.get("token_id"))
+        prev = by_key.get(key)
+        # Settled remainder row (REDEEMABLE_LOST) already includes earlier partial sells in total_pnl.
+        if prev is None or (prev["_pos_status"] == "CLOSED" and r["_pos_status"] != "CLOSED"):
+            by_key[key] = r
+    merged = sorted(
+        by_key.values(),
+        key=lambda r: int(fnum(r.get("last_event_at")) or 0),
+        reverse=True,
+    )[:limit]
+    diag = {
+        "exited_only_win_rate": exited_wr,
+        "unredeemed_lost_count": sum(
+            1
+            for r in merged
+            if r.get("_pos_status") == "REDEEMABLE_LOST"
+            and (fnum(r.get("total_pnl")) or 0.0) < 0
+        ),
+        "unredeemed_lost_pnl_usd": round(sum(lost_pnls), 2),
+        "settled_metrics_error": lost_error,
+    }
+    return merged, diag
+
+
+def orderbook_metrics(
+    client: ApiClient,
+    trades: List[Dict[str, Any]],
+    cfg: Dict[str, Any],
+    live_token_ids: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     if not cfg.get("enabled"):
         return {}
-    result: Dict[str, Any] = {"checked_markets": 0, "spreads": [], "min_depths_usdc": []}
+    result: Dict[str, Any] = {"checked_markets": 0, "spreads": [], "ask_depths_usdc": []}
+    # Check currently live positions FIRST: recent taker trades often point to
+    # already settled matches whose books are empty.
+    ordered_ids: List[str] = []
     seen = set()
-    for trade in trades:
-        token_id = trade.get("token_id")
-        if not token_id or token_id in seen:
-            continue
-        seen.add(token_id)
+    for tid in list(live_token_ids or []) + [t.get("token_id") for t in trades]:
+        if tid and tid not in seen:
+            seen.add(tid)
+            ordered_ids.append(str(tid))
+    max_markets = int(cfg.get("latest_markets", 3))
+    candidate_ids = ordered_ids[: max_markets * 3]
+    books: Dict[str, Dict[str, Any]] = {}
+    if candidate_ids and hasattr(client, "books"):
         try:
-            book = client.book(token_id)
+            books = client.books(candidate_ids)
         except Exception:
-            continue
+            books = {}
+
+    for token_id in candidate_ids:
+        book = books.get(token_id)
+        if book is None:
+            try:
+                book = client.book(token_id)
+            except Exception:
+                continue
         bids = sorted(
             [(float(x["price"]), float(x["size"])) for x in book.get("bids", []) if x.get("price") is not None],
             reverse=True,
@@ -490,18 +715,20 @@ def orderbook_metrics(client: ApiClient, trades: List[Dict[str, Any]], cfg: Dict
             continue
         best_bid = bids[0][0]
         best_ask = asks[0][0]
+        if best_ask <= best_bid:
+            continue
         spread = best_ask - best_bid
-        depth_bid = sum(size * price for price, size in bids if price >= best_bid - 0.02)
+        # For copying BUY signals ask-side depth near the touch is what we consume.
         depth_ask = sum(size * price for price, size in asks if price <= best_ask + 0.02)
         result["spreads"].append(spread)
-        result["min_depths_usdc"].append(min(depth_bid, depth_ask))
+        result["ask_depths_usdc"].append(depth_ask)
         result["checked_markets"] += 1
-        if result["checked_markets"] >= int(cfg.get("latest_markets", 3)):
+        if result["checked_markets"] >= max_markets:
             break
     spreads = result.pop("spreads", [])
-    depths = result.pop("min_depths_usdc", [])
-    result["median_spread"] = median(spreads)
-    result["min_depth_2c_usdc"] = min(depths) if depths else None
+    depths = result.pop("ask_depths_usdc", [])
+    result["median_spread"] = round(median(spreads), 4) if spreads else None
+    result["min_depth_2c_usdc"] = round(min(depths), 2) if depths else None
     return result
 
 
@@ -521,7 +748,7 @@ def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, An
             params["cursor"] = cursor
         payload = client.api("positions", params)
         rows.extend(payload.get("data") or [])
-        cursor = payload.get("next_cursor")
+        cursor = extract_next_cursor(payload)
         if not cursor:
             break
 
@@ -529,15 +756,27 @@ def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, An
     horizons = []
     live_value = 0.0
     expired = 0
+    event_counts: Dict[str, int] = collections.Counter()
+    live_tokens: List[Dict[str, Any]] = []
     for row in rows:
+        # v2 OPEN includes settled-but-unredeemed rows; they are not live risk.
+        if row.get("redeemable") is True:
+            expired += 1
+            continue
         end = row.get("end_date") or row.get("endDate")
         if not end:
             expired += 1
             continue
         try:
-            end_dt = dt.datetime.fromisoformat(str(end).replace("Z", "+00:00"))
-            if end_dt.tzinfo is None:
-                end_dt = end_dt.replace(tzinfo=UTC)
+            end_str = str(end).strip()
+            if len(end_str) == 10 and end_str[4] == "-" and end_str[7] == "-":
+                # Date-only daily sports markets expire at end of that UTC day,
+                # not 00:00 UTC (which would mark today's evening games expired).
+                end_dt = dt.datetime.fromisoformat(end_str).replace(tzinfo=UTC) + dt.timedelta(hours=23, minutes=59, seconds=59)
+            else:
+                end_dt = dt.datetime.fromisoformat(end_str.replace("Z", "+00:00"))
+                if end_dt.tzinfo is None:
+                    end_dt = end_dt.replace(tzinfo=UTC)
             hours = (end_dt.timestamp() - now) / 3600.0
         except (TypeError, ValueError):
             expired += 1
@@ -545,14 +784,22 @@ def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, An
         if hours > 0:
             horizons.append(hours)
             live_value += float(row.get("current_value") or 0.0)
+            ev_id = row.get("event_id")
+            if ev_id is not None:
+                event_counts[str(ev_id)] += 1
+            if row.get("token_id"):
+                live_tokens.append({"token_id": str(row["token_id"]), "hours": hours})
         else:
             expired += 1
 
+    live_tokens.sort(key=lambda x: x["hours"])
     return {
         "open_positions_api": len(rows),
         "open_positions_live": len(horizons),
         "open_positions_expired": expired,
         "open_positions_value_usd": round(live_value, 2),
+        "same_event_live_legs_max": max(event_counts.values()) if event_counts else 0,
+        "live_token_ids": [x["token_id"] for x in live_tokens[:6]],
         "median_open_horizon_hours": round(median(horizons), 2) if horizons else None,
         "max_open_horizon_hours": round(max(horizons), 2) if horizons else None,
         "min_open_horizon_hours": round(min(horizons), 2) if horizons else None,
@@ -643,18 +890,12 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         client.api("trades", {"user": address, "limit": trades_limit, "taker_only": "false"}).get("data", [])
         or []
     )
-    closed_positions = (
-        client.api(
-            "positions",
-            {
-                "user": address,
-                "status": "CLOSED",
-                "limit": positions_limit,
-                "sort_by": "TIMESTAMP",
-                "sort_direction": "DESC",
-            },
-        ).get("data", [])
-        or []
+    settled_cfg = config.get("settled_metrics") or {}
+    closed_positions, settled_diag = fetch_settled_closed_positions(
+        client,
+        address,
+        positions_limit,
+        include_unredeemed_losers=bool(settled_cfg.get("include_unredeemed_losers", True)),
     )
 
     realized = fnum(pnl.get("realized_pnl"))
@@ -710,7 +951,10 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
     closed_metrics = closed_position_metrics(closed_positions)
 
     max_drawdown, max_drawdown_pct = drawdown_from_points(pnl_points)
-    book = orderbook_metrics(client, taker_trades, config.get("orderbook_check", {}))
+    live_token_ids = open_metrics.pop("live_token_ids", [])
+    book = orderbook_metrics(
+        client, taker_trades, config.get("orderbook_check", {}), live_token_ids=live_token_ids
+    )
 
     failed: List[str] = []
 
@@ -890,6 +1134,7 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             "max_drawdown_usdc": max_drawdown,
             "max_drawdown_pct": max_drawdown_pct,
             **closed_metrics,
+            **settled_diag,
         },
         "copyability": {
             "sample_trades": len(taker_trades),
@@ -1021,10 +1266,24 @@ def write_outputs(
     output_dir.mkdir(parents=True, exist_ok=True)
     passed = stabilize_watchlist(evaluated, previous, config)
 
+    filters = config.get("filters") or {}
+    max_h_days = float(filters.get("max_open_position_horizon_days", 7))
     watchlist = {
         "generated_at": iso_utc(),
         "source": "Polymarket Data API v2",
         "schema_version": 2,
+        "execution_guardrails": {
+            "max_signal_horizon_hours": max_h_days * 24.0,
+            "max_legs_per_event": 1,
+            "price_min": 0.30,
+            "price_max": 0.90,
+            "max_spread_cents": 2.5,
+            "min_depth_2c_usd": 100.0,
+            "note": (
+                "Enforce on EVERY new copy signal on Railway (pmcw_max_horizon_hours <= "
+                f"{max_h_days * 24.0:.0f}), not only in daily scanner."
+            ),
+        },
         "stats": stats,
         "wallets": passed,
     }

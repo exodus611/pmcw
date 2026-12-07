@@ -1,4 +1,5 @@
 __pycache__/
+.pytest_cache/
 *.pyc
 .venv/
 .env
@@ -8,3 +9,11 @@ __pycache__/
 watchlist.json
 watchlist.md
 scan_stats.json
+
+# Ephemeral ML state, inputs and private reports (persisted via Actions cache / pmcw-private)
+.ml-state/
+.ml-input/
+.ml-output/
+ml_data/
+ml_cache/
+*.egg-info/
