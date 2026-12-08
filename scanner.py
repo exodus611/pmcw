@@ -819,8 +819,15 @@ def orderbook_metrics(
 
 
 
-def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, Any]:
-    """Все открытые позиции: отсекаем истёкшие и считаем реальный горизонт."""
+def fetch_open_position_metrics(
+    client: ApiClient,
+    address: str,
+    econ: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Все открытые позиции: отсекаем истёкшие и нулевую пыль, считаем горизонт."""
+    econ = econ or {}
+    min_live_val = float(econ.get("min_live_position_value_usd", 1.0))
+    dust_px = float(econ.get("dust_price_ceiling", 0.02))
     rows: List[Dict[str, Any]] = []
     cursor = None
     for _ in range(20):
@@ -842,6 +849,7 @@ def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, An
     horizons = []
     live_value = 0.0
     expired = 0
+    dust = 0
     event_counts: Dict[str, int] = collections.Counter()
     live_tokens: List[Dict[str, Any]] = []
     for row in rows:
@@ -868,8 +876,24 @@ def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, An
             expired += 1
             continue
         if hours > 0:
+            cur_val = fnum(row.get("current_value") if row.get("current_value") is not None else row.get("currentValue"))
+            cur_px = next(
+                (v for v in (fnum(row.get("current_price")), fnum(row.get("curPrice")), fnum(row.get("cur_price"))) if v is not None),
+                None,
+            )
+            cur_sz = fnum(row.get("current_size") if row.get("current_size") is not None else row.get("size"))
+            if cur_val is None and cur_sz is not None and cur_px is not None:
+                cur_val = cur_sz * cur_px
+            is_dust = (
+                bool(row.get("market_closed"))
+                or (cur_val is not None and cur_val <= 0.01)
+                or (cur_val is not None and cur_val < min_live_val and cur_px is not None and cur_px <= dust_px)
+            )
+            if is_dust:
+                dust += 1
+                continue
             horizons.append(hours)
-            live_value += float(row.get("current_value") or 0.0)
+            live_value += float(cur_val or 0.0)
             ev_id = row.get("event_id")
             if ev_id is not None:
                 event_counts[str(ev_id)] += 1
@@ -883,6 +907,7 @@ def fetch_open_position_metrics(client: ApiClient, address: str) -> Dict[str, An
         "open_positions_api": len(rows),
         "open_positions_live": len(horizons),
         "open_positions_expired": expired,
+        "open_positions_dust": dust,
         "open_positions_value_usd": round(live_value, 2),
         "same_event_live_legs_max": max(event_counts.values()) if event_counts else 0,
         "live_token_ids": [x["token_id"] for x in live_tokens[:6]],
@@ -923,7 +948,7 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             "copyability": {},
         }
 
-    open_metrics = fetch_open_position_metrics(client, address)
+    open_metrics = fetch_open_position_metrics(client, address, config.get("copy_economics"))
     early_failed = []
     if int(open_metrics["open_positions_live"]) < int(filters.get("min_open_positions", 1)):
         early_failed.append("no_live_open_positions")
@@ -933,14 +958,23 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
     if max_open_horizon is not None and open_metrics["max_open_horizon_hours"] is not None:
         if float(open_metrics["max_open_horizon_hours"]) > float(max_open_horizon) * 24.0:
             early_failed.append("long_open_position")
-    if early_failed:
+    # Моментальный снимок 0/5 живых позиций НЕ обнуляет экономику действующего
+    # кошелька. Ранний выход оставляем только для явных крайностей у новичков
+    # (>max(20, 5*max_open) позиций или горизонт >30д), экономя API-запросы.
+    is_tracked = candidate.get("discovery_source") == "previous_watchlist" or candidate.get("previous_score") is not None
+    max_open_n = int(filters.get("max_open_positions", 4))
+    extreme_open = (
+        int(open_metrics["open_positions_live"]) > max(20, max_open_n * 5)
+        or (open_metrics.get("max_open_horizon_hours") is not None and float(open_metrics["max_open_horizon_hours"]) > 30 * 24.0)
+    )
+    if early_failed and extreme_open and not is_tracked:
         name = (candidate.get("names") or [address[:10]])[0]
         return {
             "address": address,
             "name": name,
             "profile_url": f"https://polymarket.com/profile/{address}",
             "passed": False,
-            "score": 0.0,
+            "score": round(float(candidate.get("previous_score") or 0.0), 2),
             "failed_reasons": early_failed,
             "discovery": {
                 "wins": candidate.get("discovery_wins"),
@@ -1050,7 +1084,7 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         client, taker_trades, config.get("orderbook_check", {}), live_token_ids=live_token_ids
     )
 
-    failed: List[str] = []
+    failed: List[str] = list(early_failed)
 
     def require(condition: bool, reason: str) -> None:
         if not condition:
@@ -1318,7 +1352,35 @@ def stabilize_watchlist(
     min_gain = max(0.1, float(policy.get("replacement_min_score_gain", 5.0)))
     min_relative = max(0.0, float(policy.get("replacement_min_relative_gain_pct", 10.0))) / 100.0
     max_changes = max(1, int(policy.get("max_new_per_run", 2)))
+    max_per_day = max(1, int(policy.get("max_changes_per_day", 2)))
+    cooldown_sec = max(0.0, float(policy.get("readd_cooldown_hours", 24.0))) * 3600.0
+    snap_need = max(1, int(policy.get("snapshot_confirm_scans", 3)))
     hard_filter_codes = set(policy.get("hard_filter_codes") or [])
+    snapshot_codes = set(policy.get("snapshot_filter_codes") or [])
+
+    def parse_ts(value: Any) -> Optional[float]:
+        if not value:
+            return None
+        try:
+            parsed = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            return parsed.timestamp()
+        except (TypeError, ValueError):
+            return None
+
+    changes_today = 0
+    for entry in (previous or {}).get("change_log") or []:
+        ts = parse_ts((entry or {}).get("ts"))
+        if ts is not None and 0 <= now - ts < 86400 and ((entry.get("added") or []) or (entry.get("removed") or [])):
+            changes_today += 1
+    run_budget = max(0, min(max_changes, max_per_day - changes_today))
+
+    recently_removed = (previous or {}).get("recently_removed") or {}
+
+    def in_cooldown(address: str) -> bool:
+        ts = parse_ts(recently_removed.get(address.lower()))
+        return ts is not None and 0 <= now - ts < cooldown_sec
 
     current = {}
     for row in (previous or {}).get("wallets", []):
@@ -1340,20 +1402,30 @@ def stabilize_watchlist(
             kept[address] = row
             continue
         row = dict(fresh)
+        reasons = list(fresh.get("failed_reasons") or [])
         failed_scans = int(old.get("consecutive_failed_scans") or 0) + 1
         grace_since = old.get("grace_since") or iso_utc(now)
         row.update(
             watchlist_state="GRACE",
             grace_since=grace_since,
             consecutive_failed_scans=failed_scans,
-            failed_reasons=fresh.get("failed_reasons") or [],
+            failed_reasons=reasons,
         )
-        if any(code in hard_filter_codes for code in (fresh.get("failed_reasons") or [])):
-            # Структурное несоответствие (сотни позиций/долгий срок) не лечится
-            # ожиданием: такой кошелёк убираем сразу, без grace period.
+        if any(code in hard_filter_codes for code in reasons):
+            # Доказанная экономическая/блок причина (например, копеечный скальп
+            # с минусовым EV или минус наших копий) убирает адрес сразу.
+            continue
+        snapshot_only = bool(reasons) and set(reasons) <= snapshot_codes
+        if snapshot_only:
+            # Мигание счётчика открытых позиций требует N подряд подтверждений,
+            # затем замену всё равно ограничивают гистерезис, cooldown и лимит/сутки.
+            if failed_scans >= snap_need and run_budget > 0:
+                expired.append(row)
+            else:
+                kept[address] = row
             continue
         try:
-            grace_started = dt.datetime.fromisoformat(str(grace_since).replace("Z", "+00:00")).timestamp()
+            grace_started = parse_ts(grace_since) or now
         except (TypeError, ValueError):
             grace_started = now
         if now - grace_started >= grace_days * 86400:
@@ -1362,14 +1434,17 @@ def stabilize_watchlist(
             kept[address] = row
 
     candidates = sorted(
-        [row for address, row in observed.items() if address not in current and row.get("passed")],
+        [
+            row for address, row in observed.items()
+            if address not in current and address not in kept and row.get("passed") and not in_cooldown(address)
+        ],
         key=lambda row: float(row.get("score") or 0),
         reverse=True,
     )
     additions = 0
     vacancies = max(0, limit - len(kept))
     for candidate in candidates:
-        if additions >= max_changes:
+        if additions >= run_budget:
             break
         if vacancies > 0 and not expired:
             row = dict(candidate)
@@ -1409,14 +1484,75 @@ def write_outputs(
     previous: Optional[Dict[str, Any]] = None,
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    passed = stabilize_watchlist(evaluated, previous, config)
+    now = now_ts()
+    now_iso = iso_utc(now)
+    passed = stabilize_watchlist(evaluated, previous, config, now=now)
+
+    policy = config.get("watchlist_policy") or {}
+    cooldown_sec = max(0.0, float(policy.get("readd_cooldown_hours", 24.0))) * 3600.0
+    prev_rows = {str(w.get("address") or "").lower(): w for w in (previous or {}).get("wallets") or [] if w.get("address")}
+    new_rows = {str(w.get("address") or "").lower(): w for w in passed if w.get("address")}
+    added_addrs = sorted(set(new_rows) - set(prev_rows))
+    removed_addrs = sorted(set(prev_rows) - set(new_rows))
+
+    def _p_ts(v: Any) -> Optional[float]:
+        if not v:
+            return None
+        try:
+            d = dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+            return (d if d.tzinfo else d.replace(tzinfo=UTC)).timestamp()
+        except (TypeError, ValueError):
+            return None
+
+    recently_removed: Dict[str, str] = {}
+    for addr, ts_s in ((previous or {}).get("recently_removed") or {}).items():
+        ts = _p_ts(ts_s)
+        if ts is not None and 0 <= now - ts < cooldown_sec and addr not in new_rows:
+            recently_removed[str(addr).lower()] = str(ts_s)
+    for addr in removed_addrs:
+        recently_removed[addr] = now_iso
+
+    change_log = [
+        e for e in ((previous or {}).get("change_log") or [])
+        if isinstance(e, dict) and (_p_ts(e.get("ts")) is not None and now - float(_p_ts(e.get("ts"))) < 7 * 86400)
+    ]
+    summary: List[str] = []
+    if added_addrs or removed_addrs:
+        change_log.append({"ts": now_iso, "added": added_addrs, "removed": removed_addrs})
+
+        def short(w: Dict[str, Any]) -> str:
+            addr = str(w.get("address") or "")
+            return f"{w.get('name') or addr[:10]} ({addr[:8]}…)" if addr else str(w.get("name") or "?")
+
+        paired = min(len(added_addrs), len(removed_addrs))
+        for i in range(paired):
+            out_w, in_w = prev_rows[removed_addrs[i]], new_rows[added_addrs[i]]
+            st = in_w.get("stats") or {}
+            ret = st.get("median_closed_return_pct")
+            ev = st.get("conservative_net_ev_pct")
+            ret_s = f"медиана {float(ret):+.1f}%" if ret is not None else "медиана —"
+            ev_s = f"нетто-EV {float(ev):+.1f}%" if ev is not None else "нетто-EV —"
+            summary.append(f"{short(out_w)} → {short(in_w)} · {ret_s} · {ev_s}")
+        for addr in added_addrs[paired:]:
+            in_w = new_rows[addr]
+            st = in_w.get("stats") or {}
+            ret = st.get("median_closed_return_pct")
+            summary.append(f"+ {short(in_w)} · " + (f"медиана {float(ret):+.1f}%" if ret is not None else "медиана —"))
+        for addr in removed_addrs[paired:]:
+            out_w = prev_rows[addr]
+            obs = next((x for x in evaluated if str(x.get("address") or "").lower() == addr), {})
+            why = ",".join(obs.get("failed_reasons") or []) or "вне shortlist"
+            summary.append(f"− {short(out_w)} · {why}")
 
     filters = config.get("filters") or {}
     max_h_days = float(filters.get("max_open_position_horizon_days", 7))
     watchlist = {
-        "generated_at": iso_utc(),
+        "generated_at": now_iso,
         "source": "Polymarket Data API v2",
-        "schema_version": 2,
+        "schema_version": 3,
+        "change_summary_ru": summary[:2],
+        "recently_removed": recently_removed,
+        "change_log": change_log[-60:],
         "execution_guardrails": {
             "max_signal_horizon_hours": max_h_days * 24.0,
             "max_legs_per_event": 1,
@@ -1444,9 +1580,10 @@ def write_outputs(
     )
     stats["discovery_sources"] = dict(source_counts)
     scan_stats = {
-        "generated_at": iso_utc(),
+        "generated_at": now_iso,
         "stats": stats,
         "filters": config["filters"],
+        "change_summary_ru": summary[:2],
         "near_misses": near_misses,
         "rejected": [
             {
@@ -1468,18 +1605,23 @@ def write_outputs(
         "",
         f"Evaluated: **{stats.get('evaluated', 0)}**; passed: **{stats.get('passed', 0)}**; API requests: **{stats.get('api_requests', 0)}**.",
         "",
-        "| # | Wallet | Score | All-time PnL | 30d | 7d | Markets | Hold h | Failed reasons |",
+        "| # | Wallet | Score | Медиана % | Нетто-EV % | PnL/оборот | All-time PnL | Hold h | State / reasons |",
         "|---:|---|---:|---:|---:|---:|---:|---:|---|",
     ]
     for index, wallet in enumerate(passed, 1):
         s = wallet["stats"]
         c = wallet["copyability"]
         label = wallet.get("name") or wallet["address"][:10]
+        prof = wallet.get("profile_url") or f"https://polymarket.com/profile/{wallet['address']}"
+        med_r = f"{s['median_closed_return_pct']:+.1f}%" if s.get("median_closed_return_pct") is not None else "—"
+        net_ev = f"{s['conservative_net_ev_pct']:+.1f}%" if s.get("conservative_net_ev_pct") is not None else "—"
+        ptv = f"{s['all_time_pnl_to_volume_pct']:.2f}%" if s.get("all_time_pnl_to_volume_pct") is not None else "—"
+        st_txt = wallet.get("watchlist_state") or "ACTIVE"
+        why = ", ".join(wallet.get("failed_reasons") or [])
         lines.append(
-            f"| {index} | [{label}]({wallet['profile_url']}) | {wallet['score']:.1f} | "
-            f"${s.get('realized_pnl_usdc') or 0:,.0f} | ${s.get('month_pnl_usdc') or 0:,.0f} | "
-            f"${s.get('week_pnl_usdc') or 0:,.0f} | {s.get('markets') or 0} | "
-            f"{c.get('median_hold_hours') or 0:.1f} | {', '.join(wallet['failed_reasons']) or '-'} |"
+            f"| {index} | [{label}]({prof}) | {wallet['score']:.1f} | {med_r} | {net_ev} | {ptv} | "
+            f"${s.get('realized_pnl_usdc') or 0:,.0f} | {c.get('median_hold_hours') or 0:.1f} | "
+            f"{st_txt}{(': ' + why) if why else ''} |"
         )
     if not passed:
         lines.extend(["", "No wallets passed the filters in this run."])
@@ -1524,12 +1666,19 @@ def main() -> int:
     # день они не попали в discovery. Иначе старый snapshot может жить вечно.
     for old in (previous or {}).get("wallets", []):
         address = str(old.get("address") or "").lower()
-        if address and address not in merged:
+        if not address:
+            continue
+        if address not in merged:
             merged[address] = {
                 "address": address,
                 "names": [old.get("name")] if old.get("name") else [],
                 "discovery_source": "previous_watchlist",
+                "previous_score": old.get("score"),
             }
+        else:
+            merged[address].setdefault("previous_score", old.get("score"))
+            if not merged[address].get("names") and old.get("name"):
+                merged[address]["names"] = [old.get("name")]
     if config.get("recent_trader_discovery", {}).get("enabled", True):
         for row in discover_recent_traders(client, config):
             merged.setdefault(row["address"], row)

@@ -3,8 +3,8 @@
   "repository": "exodus611/pmcw",
   "branch": "main",
   "phase": "working",
-  "updated_utc": "2026-12-08T06:05:01Z",
-  "next_action": "W1-B: red replay 06-07.12 ping-pong (primm 4x/29m, quqqq 9m, ZZXZZ 2h58m) + пыль в fetch_open_position_metrics + cooldown возврата + лимит смен/сутки + одна строка смены; дедуп BOT_RETIRED в rotation_tracker; следом OOS политики выхода hold/mirror/trailing vs railway",
+  "updated_utc": "2026-12-08T06:10:08Z",
+  "next_action": "W1-C: дедуп BOT_RETIRED в rotation_tracker (red в test_rotation_tracker); параллельно OOS сравнение выходов hold/mirror/railway на purged WF; затем бот W2 (эпоха/архив статистики, раздельный realized/uPnL/shadow, settlement UFC и shadow-трупов, дедуп лимиток, выключения) и W3 новый дашборд",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "W1-A зелёный: гейт чистой % доходности на позицию (v2 total_size*avg_price, сверено с TuotuoGood +0.84%/+1.80%; total_cost_usdc на CLOSED = только fee), PnL/оборот, tiny_gain_share и conservative_net_ev_pct после +2c+fee. TuotuoGood-профиль отклонён (low_return_per_trade, scalp_tiny_gains, low_pnl_to_volume, non_positive_stress_ev); HighConviction +38.5% / net +34.2% проходит. Исправлен баг (0.0 or 1.0) в долях MM/ребейтов/просадки (~20 баллов). 51 passed (tests 30 + ml/tests 21)",
-  "base": "0b13604a50c63cb683fd3874b11a90e27b14ef01",
+  "now": "W1-B зелёный (57 passed = 36 tests + 21 ml/tests): red 5 failed -> green. Пыль (cur_val<=0.01 или <min_val при cur_price<=0.02, алиас cur_price) не считается живой; снимок 0/5 живых у действующего кошелька не обнуляет экономику/score (ранний выход только для новичков >max(20,5*max_open) или >30д); snapshot_filter_codes требуют 3 подряд подтверждений; readd_cooldown_hours=24 и max_changes_per_day=2 через recently_removed+change_log; write_outputs пишет change_summary_ru (1 строка только при реальной смене), watchlist schema v3 и таблицу Медиана%/Нетто-EV%/PnL-оборот",
+  "base": "0311af00353c4af8d63b2741954ba0eda4ad37c7",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "0311af00353c4af8d63b2741954ba0eda4ad37c7",
+      "updated_utc": "2026-12-08T06:05:01Z"
+    },
     {
       "sha": "0b13604a50c63cb683fd3874b11a90e27b14ef01",
       "updated_utc": "2026-12-07T22:07:15Z"
@@ -51,10 +55,6 @@
     {
       "sha": "9a77f39abe8284511ada77af7ba2f8b99e9b05a4",
       "updated_utc": "2026-12-07T18:34:01Z"
-    },
-    {
-      "sha": "16a2f188090a407230dccd3cf5caf7e0bb524bb9",
-      "updated_utc": "2026-12-07T18:32:27Z"
     }
   ]
 }

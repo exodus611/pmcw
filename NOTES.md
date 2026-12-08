@@ -20,7 +20,7 @@ Status — verified 2026-12-08
 
 ## Now
 
-- 2026-12-08T06:05:01Z — W1-A зелёный: гейт чистой % доходности на позицию (v2 total_size*avg_price, сверено с TuotuoGood +0.84%/+1.80%; total_cost_usdc на CLOSED = только fee), PnL/оборот, tiny_gain_share и conservative_net_ev_pct после +2c+fee. TuotuoGood-профиль отклонён (low_return_per_trade, scalp_tiny_gains, low_pnl_to_volume, non_positive_stress_ev); HighConviction +38.5% / net +34.2% проходит. Исправлен баг (0.0 or 1.0) в долях MM/ребейтов/просадки (~20 баллов). 51 passed (tests 30 + ml/tests 21)
+- 2026-12-08T06:10:08Z — W1-B зелёный (57 passed = 36 tests + 21 ml/tests): red 5 failed -> green. Пыль (cur_val<=0.01 или <min_val при cur_price<=0.02, алиас cur_price) не считается живой; снимок 0/5 живых у действующего кошелька не обнуляет экономику/score (ранний выход только для новичков >max(20,5*max_open) или >30д); snapshot_filter_codes требуют 3 подряд подтверждений; readd_cooldown_hours=24 и max_changes_per_day=2 через recently_removed+change_log; write_outputs пишет change_summary_ru (1 строка только при реальной смене), watchlist schema v3 и таблицу Медиана%/Нетто-EV%/PnL-оборот
 
 ## In flight
 
@@ -60,6 +60,6 @@ Status — verified 2026-12-08
 
 ## Recent sessions
 
+- 2026-12-08 — Red test_stability anti-churn 5 failed/1 passed -> green 57 passed total: dust filter (+cur_price alias), tracked wallets keep full economics/score on 0-live snapshot (early exit only for extreme untracked >max(20,5x) or >30d), snapshot_filter_codes need 3 consecutive scans, readd_cooldown_hours=24 + max_changes_per_day=2 via recently_removed/change_log, single-line change_summary_ru, watchlist schema v3 + net-% columns
 - 2026-12-08 — Red test_net_return_gate 4 failed -> green 4 passed; 51 passed total (30 tests + 21 ml/tests). v2 cost basis total_size*avg_price verified on live TuotuoGood rows (+0.8435%/+1.8002%); filters min_median_closed_return_pct=15, max_tiny_gain_share=0.35, min_pnl_to_volume_pct=5, min_conservative_net_ev_pct=0 (fail-closed on missing basis); score rewards % return & price upside instead of raw $ median and fills/hr; fix 0.0-or-1.0 share penalty bug; config moves open-position snapshot codes out of instant hard_filter_codes
 - 2026-12-07 — 1112b1d red->green: 4 memory runs hid daily #26 in per_page=4 -> per-workflow feeds + MEMORY_CI_RECENT_NOT_GREEN(#7); 47 passed (26 tests + 21 ml/tests), releasecheck 0 fail/0 warn, memory CI #10 47930410926 success; daily-scan #27 47930410725 in_progress at 22:08Z (public $0)
-- 2026-12-07 — Live 22:02Z false DAILY_RUN_MISSING after 4 Project memory check runs (#9..#6) pushed daily #26 out of /actions/runs?per_page=4; red tests/test_pipeline_audit_fetch.py -> per-workflow daily-scan/statefile feeds, jobs fetched only for daily (<=2 calls), MEMORY_CI_RECENT_NOT_GREEN(#7) -> 47 passed, selftest cases=3, live PIPELINE_OK
