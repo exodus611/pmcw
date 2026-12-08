@@ -1,5 +1,5 @@
 Purpose: Public PMCW wallet scanner, honest rotation ledger, and point-in-time ML shadow pipeline; private artifacts publish only to exodus611/pmcw-private.
-Status — verified 2026-12-07
+Status — verified 2026-12-08
 
 # pmcw
 

@@ -547,20 +547,104 @@ def fetch_copy_performance_blocks(config: Dict[str, Any]) -> tuple[Dict[str, str
                     )
     return blocked, None
 
-def closed_position_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Качество завершённых сделок (exited + settled unredeemed losers).
+def position_cost_basis_usd(row: Dict[str, Any]) -> Optional[float]:
+    """Episode entry cost in Data API v2: `total_size * avg_price`.
+
+    Never use `total_cost_usdc` on a CLOSED row: once `current_size == 0` it holds
+    only residual fees (~$0.0004), not what the wallet paid for the episode.
+    """
+    total_size = fnum(row.get("total_size") if row.get("total_size") is not None else row.get("totalSize"))
+    avg_px = fnum(row.get("avg_price") if row.get("avg_price") is not None else row.get("avgPrice"))
+    if total_size is not None and avg_px is not None and total_size > 0 and avg_px > 0:
+        return total_size * avg_px
+    cur_size = fnum(row.get("current_size") if row.get("current_size") is not None else row.get("size"))
+    entry_cost = fnum(row.get("entry_cost_usdc"))
+    if cur_size and cur_size > 0 and entry_cost is not None and entry_cost > 1.0:
+        return entry_cost
+    return None
+
+
+def position_return(row: Dict[str, Any]) -> Optional[float]:
+    """Net episode return as a fraction (+0.15 = +15%, -1.0 = -100%)."""
+    pnl = fnum(row.get("total_pnl"))
+    if pnl is None:
+        pnl = fnum(row.get("realized_pnl"))
+    if pnl is None or not math.isfinite(pnl):
+        return None
+    cost = position_cost_basis_usd(row)
+    if cost is not None and cost > 0:
+        ret = pnl / cost
+        return max(-1.0, ret) if ret < 0 else ret
+    pct = fnum(row.get("percent_realized_pnl"))
+    if pct is None:
+        pct = fnum(row.get("percent_pnl"))
+    if pct is not None and math.isfinite(pct):
+        ret = pct / 100.0
+        return max(-1.0, ret) if ret < 0 else ret
+    return None
+
+
+def estimate_conservative_copy_ev_pct(
+    closed: Dict[str, Any],
+    econ: Optional[Dict[str, Any]] = None,
+) -> Optional[float]:
+    """Median source return minus +2c copy slippage (scaled by entry) and fee buffer.
+
+    Uses the median, not the mean, so one +300% outlier cannot hide a stream of
+    +1% scalps at 95c where +2c slippage alone costs >2.1% of stake.
+    """
+    econ = econ or {}
+    med_ret = closed.get("median_closed_return")
+    entry = closed.get("median_entry_price")
+    if med_ret is None or entry is None or float(entry) <= 0:
+        return None
+    stress_c = float(econ.get("stress_slippage_cents", 2.0)) / 100.0
+    fee_buf = float(econ.get("fee_buffer_rate", 0.003))
+    net = float(med_ret) - stress_c / float(entry) - fee_buf
+    return round(net * 100.0, 2)
+
+
+def closed_position_metrics(
+    rows: List[Dict[str, Any]],
+    tiny_return: float = 0.05,
+) -> Dict[str, Any]:
+    """Качество завершённых сделок (exited + settled unredeemed losers) в $ и в %.
 
     Для непогашенных рассчитанных лузеров `realized_pnl` часто равен ~0 (их не
     redeem'ят за $0), а реальный убыток сидит в `total_pnl`. Поэтому `total_pnl`
     имеет приоритет, если он присутствует; иначе берём `realized_pnl`.
     """
     pnls = []
+    rets: List[float] = []
+    entries: List[float] = []
     for row in rows:
         value = fnum(row.get("total_pnl"))
         if value is None:
             value = fnum(row.get("realized_pnl"))
         if value is not None and math.isfinite(value):
             pnls.append(value)
+        ret = position_return(row)
+        if ret is not None and math.isfinite(ret):
+            rets.append(ret)
+        avg_px = fnum(row.get("avg_price") if row.get("avg_price") is not None else row.get("avgPrice"))
+        if avg_px is not None and 0.001 <= avg_px < 1.0:
+            entries.append(avg_px)
+    med_ret = median(rets) if rets else None
+    med_entry = median(entries) if entries else None
+    ret_fields = {
+        "return_sample_size": len(rets),
+        "return_coverage": round(len(rets) / len(pnls), 4) if pnls else 0.0,
+        "median_closed_return": round(med_ret, 4) if med_ret is not None else None,
+        "median_closed_return_pct": round(med_ret * 100.0, 2) if med_ret is not None else None,
+        "mean_closed_return_pct": (
+            round(sum(max(-1.0, min(3.0, r)) for r in rets) / len(rets) * 100.0, 2) if rets else None
+        ),
+        "tiny_gain_share": (
+            round(sum(1 for r in rets if 0.0 < r < tiny_return) / len(rets), 4) if rets else None
+        ),
+        "median_entry_price": round(med_entry, 4) if med_entry is not None else None,
+        "median_payoff_multiple": round(1.0 / med_entry, 2) if med_entry else None,
+    }
     if not pnls:
         return {
             "closed_sample_size": 0,
@@ -570,6 +654,7 @@ def closed_position_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
             "profit_factor": None,
             "gross_win_usd": 0.0,
             "gross_loss_usd": 0.0,
+            **ret_fields,
         }
     wins = [value for value in pnls if value > 0]
     losses = [value for value in pnls if value < 0]
@@ -583,6 +668,7 @@ def closed_position_metrics(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
         "profit_factor": round(gross_win / gross_loss, 2) if gross_loss else (99.0 if gross_win else 0.0),
         "gross_win_usd": round(gross_win, 2),
         "gross_loss_usd": round(gross_loss, 2),
+        **ret_fields,
     }
 
 def fetch_position_pages(
@@ -948,7 +1034,15 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
         if first and last and last >= first:
             holds.append((last - first) / 3600)
     median_hold_hours = median(holds)
-    closed_metrics = closed_position_metrics(closed_positions)
+    econ = config.get("copy_economics") or {}
+    tiny_return = float(econ.get("tiny_win_return_pct", 5.0)) / 100.0
+    closed_metrics = closed_position_metrics(closed_positions, tiny_return=tiny_return)
+    closed_metrics["all_time_pnl_to_volume_pct"] = (
+        round(realized / volume * 100.0, 2)
+        if realized is not None and volume is not None and volume > 0
+        else None
+    )
+    closed_metrics["conservative_net_ev_pct"] = estimate_conservative_copy_ev_pct(closed_metrics, econ)
 
     max_drawdown, max_drawdown_pct = drawdown_from_points(pnl_points)
     live_token_ids = open_metrics.pop("live_token_ids", [])
@@ -993,6 +1087,47 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             closed_metrics["median_closed_pnl_usd"] is not None
             and closed_metrics["median_closed_pnl_usd"] >= float(min_median_pnl),
             "non_positive_median_trade",
+        )
+    # Net % per trade gates: fail closed when cost basis is missing.
+    min_ret_n = filters.get("min_return_sample_size")
+    if min_ret_n is not None:
+        require(
+            int(closed_metrics.get("return_sample_size") or 0) >= int(min_ret_n),
+            "return_sample_too_small",
+        )
+    min_ret_cov = filters.get("min_return_coverage")
+    if min_ret_cov is not None:
+        require(
+            float(closed_metrics.get("return_coverage") or 0.0) >= float(min_ret_cov),
+            "return_history_incomplete",
+        )
+    min_ret_pct = filters.get("min_median_closed_return_pct")
+    if min_ret_pct is not None:
+        require(
+            closed_metrics.get("median_closed_return_pct") is not None
+            and float(closed_metrics["median_closed_return_pct"]) >= float(min_ret_pct),
+            "low_return_per_trade",
+        )
+    max_tiny = filters.get("max_tiny_gain_share")
+    if max_tiny is not None:
+        require(
+            closed_metrics.get("tiny_gain_share") is not None
+            and float(closed_metrics["tiny_gain_share"]) <= float(max_tiny),
+            "scalp_tiny_gains",
+        )
+    min_ptv = filters.get("min_pnl_to_volume_pct")
+    if min_ptv is not None:
+        require(
+            closed_metrics.get("all_time_pnl_to_volume_pct") is not None
+            and float(closed_metrics["all_time_pnl_to_volume_pct"]) >= float(min_ptv),
+            "low_pnl_to_volume",
+        )
+    min_net_ev = filters.get("min_conservative_net_ev_pct")
+    if min_net_ev is not None:
+        require(
+            closed_metrics.get("conservative_net_ev_pct") is not None
+            and float(closed_metrics["conservative_net_ev_pct"]) >= float(min_net_ev),
+            "non_positive_stress_ev",
         )
     require(realized is not None and realized >= float(filters["min_realized_pnl_usdc"]), "low_pnl")
     require(volume is not None and volume >= float(filters["min_volume_usdc"]), "low_volume")
@@ -1045,41 +1180,51 @@ def evaluate_candidate(client: ApiClient, candidate: Dict[str, Any], config: Dic
             "depth_too_low",
         )
 
+    ptv_frac = (float(closed_metrics["all_time_pnl_to_volume_pct"]) / 100.0) if closed_metrics.get("all_time_pnl_to_volume_pct") is not None else 0.0
     edge_score = (
-        0.40 * clip01((realized or 0.0) / 100000.0)
-        + 0.30 * (1.0 if ex_best is not None and ex_best > 0 else 0.0)
-        + 0.30 * (1.0 if month_pnl is not None and month_pnl > 0 else 0.0)
+        0.25 * clip01((realized or 0.0) / 100000.0)
+        + 0.25 * clip01(ptv_frac / 0.20)
+        + 0.25 * (1.0 if ex_best is not None and ex_best > 0 else 0.0)
+        + 0.25 * (1.0 if month_pnl is not None and month_pnl > 0 else 0.0)
     )
     repeat_score = (
         0.40 * clip01(markets / 500.0)
         + 0.30 * clip01(trade_count / 5000.0)
         + 0.30 * clip01(age_days / 365.0)
     )
-    # Предпочитаем частые короткие циклы: рост до 12 заполнений/час и
-    # удержание 12–72 часа. Долгие позиции ближе к 7 дням теряют баллы.
+    # Не премируем голую частоту скальпа: вместо fills/hour учитываем потенциал
+    # цены входа (95c -> ~5% потолка даёт 0 баллов; <=50c -> >=100% даёт максимум).
     hold = median_hold_hours or 0.0
     hold_score = clip01(min(hold, 72.0) / 12.0) * (1.0 - clip01((hold - 72.0) / 96.0))
-    frequency_score = clip01((fills_per_hour or 0.0) / 12.0)
+    med_entry_px = closed_metrics.get("median_entry_price")
+    payoff = (1.0 / float(med_entry_px) - 1.0) if med_entry_px else 0.0
+    upside_score = clip01((payoff - 0.10) / 0.90)
+
+    def clean_share_reward(val: Optional[float], scale: float) -> float:
+        # 0.0 — честный ноль (нет MM/ребейтов/просадки), а не «нет данных».
+        # None остаётся консервативным 0 баллов; сам None уже ловится require().
+        return 0.0 if val is None else 1.0 - clip01(max(0.0, float(val)) / scale)
+
     copy_score = (
-        0.20 * (1.0 - clip01((short_market_share or 1.0) / 0.5))
-        + 0.15 * (1.0 - clip01((both_outcome_ratio or 1.0) / 0.5))
-        + 0.15 * (1.0 - clip01((maker_share or 1.0) / 0.8))
+        0.20 * clean_share_reward(short_market_share, 0.5)
+        + 0.15 * clean_share_reward(both_outcome_ratio, 0.5)
+        + 0.15 * clean_share_reward(maker_share, 0.8)
         + 0.20 * hold_score
-        + 0.20 * frequency_score
+        + 0.20 * upside_score
         + 0.10 * (1.0 if last_trade_age_hours is not None and last_trade_age_hours <= 72 else 0.0)
     )
     risk_score = (
-        0.40 * (1.0 - clip01((top1_share or 1.0) / 0.5))
-        + 0.30 * (1.0 - clip01((rebate_share or 1.0) / 0.5))
-        + 0.30 * (1.0 - clip01((max_drawdown_pct or 1.0) / 0.5))
+        0.40 * clean_share_reward(top1_share, 0.5)
+        + 0.30 * clean_share_reward(rebate_share, 0.5)
+        + 0.30 * clean_share_reward(max_drawdown_pct, 0.5)
     )
     freshness_score = 0.60 * (1.0 if week_pnl is not None and week_pnl > 0 else 0.0) + 0.40 * (
         1.0 if last_trade_age_hours is not None and last_trade_age_hours <= 24 else 0.0
     )
     quality_score = (
-        0.40 * clip01((closed_metrics["closed_win_rate"] or 0.0) / 0.65)
-        + 0.30 * clip01((closed_metrics["profit_factor"] or 0.0) / 2.5)
-        + 0.30 * clip01(max(0.0, closed_metrics["median_closed_pnl_usd"] or 0.0) / 100.0)
+        0.25 * clip01((closed_metrics["closed_win_rate"] or 0.0) / 0.70)
+        + 0.25 * clip01((closed_metrics["profit_factor"] or 0.0) / 2.5)
+        + 0.50 * clip01(max(0.0, closed_metrics.get("median_closed_return") or 0.0) / 0.30)
     )
     score = (
         20 * edge_score

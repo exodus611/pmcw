@@ -25,19 +25,29 @@
     "grace_days": 10,
     "replacement_min_score_gain": 5.0,
     "replacement_min_relative_gain_pct": 10.0,
-    "max_new_per_run": 2,
-    "hard_filter_codes": [
-      "too_many_open_positions",
-      "long_open_position",
-      "holding_period_too_long",
+    "max_new_per_run": 1,
+    "max_changes_per_day": 2,
+    "readd_cooldown_hours": 24,
+    "snapshot_confirm_scans": 3,
+    "snapshot_filter_codes": [
       "no_live_open_positions",
+      "too_many_open_positions",
+      "long_open_position"
+    ],
+    "hard_filter_codes": [
       "blocked_address",
-      "high_drawdown",
-      "spread_too_wide",
-      "depth_too_low",
-      "orderbook_unavailable",
-      "too_high_frequency"
+      "low_return_per_trade",
+      "scalp_tiny_gains",
+      "low_pnl_to_volume",
+      "non_positive_stress_ev"
     ]
+  },
+  "copy_economics": {
+    "stress_slippage_cents": 2.0,
+    "fee_buffer_rate": 0.003,
+    "tiny_win_return_pct": 5.0,
+    "min_live_position_value_usd": 1.0,
+    "dust_price_ceiling": 0.02
   },
   "concurrency": 4,
   "request_timeout_seconds": 25,
@@ -71,7 +81,13 @@
     "min_closed_sample_size": 30,
     "min_closed_win_rate": 0.55,
     "min_profit_factor": 1.2,
-    "min_median_closed_pnl_usd": 0.0
+    "min_median_closed_pnl_usd": 0.0,
+    "min_return_sample_size": 25,
+    "min_return_coverage": 0.8,
+    "min_median_closed_return_pct": 15.0,
+    "max_tiny_gain_share": 0.35,
+    "min_pnl_to_volume_pct": 5.0,
+    "min_conservative_net_ev_pct": 0.0
   },
   "sample": {
     "trades_limit": 300,

@@ -1,6 +1,6 @@
 # PMCW — project notes
 
-Status — verified 2026-12-07
+Status — verified 2026-12-08
 
 ## Goal
 
@@ -20,7 +20,7 @@ Status — verified 2026-12-07
 
 ## Now
 
-- 2026-12-07T22:07:15Z — Записан fix шва 1112b1d (red DAILY_RUN_MISSING при 4 memory CI над #26 -> per-workflow ленты + MEMORY_CI_RECENT_NOT_GREEN(#7); 47 passed = 26 tests + 21 ml/tests; live #26 PIPELINE_OK). Memory CI #10 47930410926 success; daily-scan #27 47930410725 (1112b1d, push по tests/**) на 22:08Z in_progress — не завершён
+- 2026-12-08T06:05:01Z — W1-A зелёный: гейт чистой % доходности на позицию (v2 total_size*avg_price, сверено с TuotuoGood +0.84%/+1.80%; total_cost_usdc на CLOSED = только fee), PnL/оборот, tiny_gain_share и conservative_net_ev_pct после +2c+fee. TuotuoGood-профиль отклонён (low_return_per_trade, scalp_tiny_gains, low_pnl_to_volume, non_positive_stress_ev); HighConviction +38.5% / net +34.2% проходит. Исправлен баг (0.0 or 1.0) в долях MM/ребейтов/просадки (~20 баллов). 51 passed (tests 30 + ml/tests 21)
 
 ## In flight
 
@@ -60,6 +60,6 @@ Status — verified 2026-12-07
 
 ## Recent sessions
 
+- 2026-12-08 — Red test_net_return_gate 4 failed -> green 4 passed; 51 passed total (30 tests + 21 ml/tests). v2 cost basis total_size*avg_price verified on live TuotuoGood rows (+0.8435%/+1.8002%); filters min_median_closed_return_pct=15, max_tiny_gain_share=0.35, min_pnl_to_volume_pct=5, min_conservative_net_ev_pct=0 (fail-closed on missing basis); score rewards % return & price upside instead of raw $ median and fills/hr; fix 0.0-or-1.0 share penalty bug; config moves open-position snapshot codes out of instant hard_filter_codes
 - 2026-12-07 — 1112b1d red->green: 4 memory runs hid daily #26 in per_page=4 -> per-workflow feeds + MEMORY_CI_RECENT_NOT_GREEN(#7); 47 passed (26 tests + 21 ml/tests), releasecheck 0 fail/0 warn, memory CI #10 47930410926 success; daily-scan #27 47930410725 in_progress at 22:08Z (public $0)
 - 2026-12-07 — Live 22:02Z false DAILY_RUN_MISSING after 4 Project memory check runs (#9..#6) pushed daily #26 out of /actions/runs?per_page=4; red tests/test_pipeline_audit_fetch.py -> per-workflow daily-scan/statefile feeds, jobs fetched only for daily (<=2 calls), MEMORY_CI_RECENT_NOT_GREEN(#7) -> 47 passed, selftest cases=3, live PIPELINE_OK
-- 2026-12-07 — Read-only audit: TuotuoGood 0.92% PnL/vol + ml_max_ev -1.69% passes WR/PF score; roster set changes 06.12=11 (primm 4x/29m, quqqq 9m), 07.12=2; instant open_positions hard-kicks + unfiltered dust positions marked superseded pending owner yes; OOS paired diagnostic railway -9.03% vs hold +0.86% (-9.48pp); memory CI #8 47901019471 success; ml-hourly active with 0 runs (needs validation); selftest 7/0/0
