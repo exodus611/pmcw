@@ -120,3 +120,22 @@ def test_history_size_guard_trims_oldest_events():
     d = rt.build_rotation(big_hist, cur, prev, stats, ml, None, None, rail)
     assert len(json.dumps(d)) <= rt.MAX_HISTORY_BYTES + 50_000
     assert len(d["events"]) >= 200
+
+
+def test_already_retired_wallet_pnl_change_does_not_emit_new_bot_retired():
+    import copy
+    prev, cur, stats, ml, rail = _base_inputs()
+    rep = {"promotion": {"decision": "SHADOW_ONLY", "reason": "n<60"}, "walk_forward": {}}
+    d1 = rt.build_rotation(None, cur, prev, stats, ml, rep, None, rail)
+    n1 = sum(1 for e in d1["events"] if e["kind"] == "BOT_RETIRED" and e["wallet"] == "0xbbb")
+    assert n1 == 1
+
+    cur2 = copy.deepcopy(cur)
+    cur2["generated_at"] = "2026-12-07T07:00:00Z"
+    rail2 = copy.deepcopy(rail)
+    rail2["pmcw"]["updated_at"] = "2026-12-07T07:00:00Z"
+    rail2["pmcw"]["retired_wallets"][0]["bot_pnl_usd"] = -27.10
+    d2 = rt.build_rotation(d1, cur2, cur, stats, ml, rep, None, rail2)
+    n2 = sum(1 for e in d2["events"] if e["kind"] == "BOT_RETIRED" and e["wallet"] == "0xbbb")
+    assert n2 == 1, [e["title"] for e in d2["events"] if e["kind"] == "BOT_RETIRED"]
+    assert d2["wallets"]["0xbbb"]["bot_pnl_usd"] == -27.10

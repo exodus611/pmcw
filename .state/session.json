@@ -3,8 +3,8 @@
   "repository": "exodus611/pmcw",
   "branch": "main",
   "phase": "working",
-  "updated_utc": "2026-12-08T06:10:08Z",
-  "next_action": "W1-C: дедуп BOT_RETIRED в rotation_tracker (red в test_rotation_tracker); параллельно OOS сравнение выходов hold/mirror/railway на purged WF; затем бот W2 (эпоха/архив статистики, раздельный realized/uPnL/shadow, settlement UFC и shadow-трупов, дедуп лимиток, выключения) и W3 новый дашборд",
+  "updated_utc": "2026-12-08T06:11:32Z",
+  "next_action": "Бот W2: архивная эпоха статистики (без уничтожения истории), раздельный realized/uPnL/shadow, детерминированный settlement истёкших UFC и shadow-трупов, дедуп TAIL_SNIPER лимиток, выключение COMTRUISE/legacy SMART_COPY/ClusterFlow/LATE_SNIPE и скрытие пустых shadow; затем W3 новый интерактивный дашборд. Проверить итоги daily-scan #28/#29 на новых % гейтах",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "W1-B зелёный (57 passed = 36 tests + 21 ml/tests): red 5 failed -> green. Пыль (cur_val<=0.01 или <min_val при cur_price<=0.02, алиас cur_price) не считается живой; снимок 0/5 живых у действующего кошелька не обнуляет экономику/score (ранний выход только для новичков >max(20,5*max_open) или >30д); snapshot_filter_codes требуют 3 подряд подтверждений; readd_cooldown_hours=24 и max_changes_per_day=2 через recently_removed+change_log; write_outputs пишет change_summary_ru (1 строка только при реальной смене), watchlist schema v3 и таблицу Медиана%/Нетто-EV%/PnL-оборот",
-  "base": "0311af00353c4af8d63b2741954ba0eda4ad37c7",
+  "now": "W1-C зелёный: BOT_RETIRED в rotation_tracker пишется только при переходе в RETIRED (красный тест ловил 2 события bob при смене bot_pnl_usd -26.29->-27.10 на следующем скане; теперь 1 событие, карточка обновляется), в snapshot кошельков добавлены median_ret_pct/net_ev_pct/pnl_vol_pct. 58 passed (tests 37 + ml/tests 21)",
+  "base": "f9f887f06d59d7d1d30753d1477b4b297138c52a",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "f9f887f06d59d7d1d30753d1477b4b297138c52a",
+      "updated_utc": "2026-12-08T06:10:08Z"
+    },
     {
       "sha": "0311af00353c4af8d63b2741954ba0eda4ad37c7",
       "updated_utc": "2026-12-08T06:05:01Z"
@@ -51,10 +55,6 @@
     {
       "sha": "31c661ee87ac5b14bf7d04c9754a26e02b902e90",
       "updated_utc": "2026-12-07T18:41:32Z"
-    },
-    {
-      "sha": "9a77f39abe8284511ada77af7ba2f8b99e9b05a4",
-      "updated_utc": "2026-12-07T18:34:01Z"
     }
   ]
 }

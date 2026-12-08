@@ -320,6 +320,9 @@ def build_rotation(
             "true_wr": true_wr if true_wr is not None else prev_snap.get("true_wr"),
             "exited_only_wr": ex_wr if ex_wr is not None else prev_snap.get("exited_only_wr"),
             "profit_factor": _f(st.get("profit_factor"), prev_snap.get("profit_factor")),
+            "median_ret_pct": _f(st.get("median_closed_return_pct"), prev_snap.get("median_ret_pct")),
+            "net_ev_pct": _f(st.get("conservative_net_ev_pct"), prev_snap.get("net_ev_pct")),
+            "pnl_vol_pct": _f(st.get("all_time_pnl_to_volume_pct"), prev_snap.get("pnl_vol_pct")),
             "closed_n": st.get("closed_sample_size", prev_snap.get("closed_n")),
             "unredeemed_lost_count": lost_n or prev_snap.get("unredeemed_lost_count") or 0,
             "unredeemed_lost_usd": lost_usd or prev_snap.get("unredeemed_lost_usd") or 0.0,
@@ -466,12 +469,18 @@ def build_rotation(
             for fk in ("retire_reason", "reason", "disabled_reason", "status_reason"):
                 if r.get(fk):
                     snap["bot_reason"] = r.get(fk)
-            if addr in retired_addrs:
+            prior_snap = wallets.get(addr) or {}
+            already_reported = prior_snap.get("bot_status") == "RETIRED" or any(
+                e.get("kind") == "BOT_RETIRED" and e.get("wallet") == addr for e in events.values()
+            )
+            if addr in retired_addrs and not already_reported:
+                # Только переход в RETIRED: изменение PnL у уже снятого адреса
+                # обновляет карточку выше, но не плодит новые стены BOT_RETIRED.
                 add(
                     "BOT_RETIRED", _ts_from_iso(pmcw.get("updated_at")) or scan_ts,
                     f"{snap['name']}: в retired_wallets на Railway",
                     f"Закрыто копий: {r.get('bot_closed_count')}, PnL ${(_f(r.get('bot_pnl_usd'), 0) or 0):+.2f}. {snap.get('bot_reason') or ''}".strip(),
-                    addr, snap["name"], ("bot_retired", addr, r.get("bot_closed_count"), r.get("bot_pnl_usd")),
+                    addr, snap["name"], ("bot_retired", addr),
                 )
             wallets[addr] = snap
 
