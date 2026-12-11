@@ -3,8 +3,8 @@
   "repository": "exodus611/pmcw",
   "branch": "agent-complete/continuous-discovery-2026-12-11",
   "phase": "complete",
-  "updated_utc": "2026-12-11T16:08:18Z",
-  "next_action": "Push main to trigger immediate scan; verify private watchlist freshness and job outcome. Public runner and API usage rise; schedule is not continuous.",
+  "updated_utc": "2026-12-11T16:09:15Z",
+  "next_action": "Deploy scanner and verify its scheduled full run; no guarantees of wallet qualification.",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "Owner requested regular wallet discovery: change daily full search to every 6h, retaining existing turnover limits, strict economics, paper-only. 59 tests pass.",
-  "base": "38c9e13ea2a0ebc1a6bef455a120dc4228e82d80",
+  "now": "Fixed discovery roster vacancy bug: a qualified new wallet could be blocked by an expired-grace wallet even with genuinely free slots; preserve anti-churn safeguards. 61 tests pass.",
+  "base": "688c873898cc699d388c7bce3c0041b72a22ecc8",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "688c873898cc699d388c7bce3c0041b72a22ecc8",
+      "updated_utc": "2026-12-11T16:08:18Z"
+    },
     {
       "sha": "38c9e13ea2a0ebc1a6bef455a120dc4228e82d80",
       "updated_utc": "2026-12-08T06:11:32Z"
@@ -51,10 +55,6 @@
     {
       "sha": "6a2abc65875958c495e5ff514f3ecbeb0191b3b2",
       "updated_utc": "2026-12-07T18:55:52Z"
-    },
-    {
-      "sha": "2fdbaf1b863818f01beea22943120e487f1f168d",
-      "updated_utc": "2026-12-07T18:41:39Z"
     }
   ]
 }

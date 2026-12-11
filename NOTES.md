@@ -20,7 +20,7 @@ Status — verified 2026-12-11
 
 ## Now
 
-- 2026-12-11T16:08:18Z — Owner requested regular wallet discovery: change daily full search to every 6h, retaining existing turnover limits, strict economics, paper-only. 59 tests pass.
+- 2026-12-11T16:09:15Z — Fixed discovery roster vacancy bug: a qualified new wallet could be blocked by an expired-grace wallet even with genuinely free slots; preserve anti-churn safeguards. 61 tests pass.
 
 ## In flight
 
@@ -60,6 +60,6 @@ Status — verified 2026-12-11
 
 ## Recent sessions
 
+- 2026-12-11 — 2026-12-11 — Fixed vacant watchlist slot wrongly blocked by expired GRACE while retaining replacement hysteresis; 61 tests pass.
 - 2026-12-11 — 2026-12-11 — Owner requested frequent discovery: full scanner scheduled every 6h (4/day), existing anti-churn and safety limits intact; 59 tests passed.
 - 2026-12-08 — Red test_already_retired_wallet_pnl_change... caught duplicate BOT_RETIRED when retired wallet pnl moved -26.29->-27.10; transition-only emission keyed by address + card totals still refresh; expose median_ret_pct/net_ev_pct/pnl_vol_pct; 58 passed
-- 2026-12-08 — Red test_stability anti-churn 5 failed/1 passed -> green 57 passed total: dust filter (+cur_price alias), tracked wallets keep full economics/score on 0-live snapshot (early exit only for extreme untracked >max(20,5x) or >30d), snapshot_filter_codes need 3 consecutive scans, readd_cooldown_hours=24 + max_changes_per_day=2 via recently_removed/change_log, single-line change_summary_ru, watchlist schema v3 + net-% columns

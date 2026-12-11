@@ -198,3 +198,16 @@ def test_tracked_wallet_with_zero_live_snapshot_keeps_economics_and_prior_score(
     assert res["stats"].get("median_closed_return_pct") == 38.5
     assert "no_live_open_positions" in res["failed_reasons"]
     assert res["score"] >= 65.0
+
+def test_qualified_wallet_fills_empty_slot_even_when_old_grace_expired():
+    old=wallet('old',90,False)
+    old['grace_since']='2026-11-01T00:00:00Z'
+    rows=stabilize_watchlist([wallet('old',90,False),wallet('new',70)],previous(old),CONFIG,NOW)
+    assert {r['address'] for r in rows}=={'old','new'}
+
+
+def test_expired_grace_wallet_does_not_get_evicted_by_slot_truncation():
+    cfg={'max_watchlist':2,'watchlist_policy':{'grace_days':10,'max_new_per_run':2,'max_changes_per_day':2}}
+    old=wallet('old',90,False);old['grace_since']='2026-11-01T00:00:00Z'
+    rows=stabilize_watchlist([wallet('old',90,False),wallet('new',70),wallet('new2',69)],previous(old),cfg,NOW)
+    assert {r['address'] for r in rows}=={'old','new'}

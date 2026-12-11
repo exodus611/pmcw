@@ -1442,11 +1442,14 @@ def stabilize_watchlist(
         reverse=True,
     )
     additions = 0
-    vacancies = max(0, limit - len(kept))
+    # Expired-grace entries are provisionally retained unless properly replaced.
+    # Count them when calculating genuinely free slots to avoid evicting them by
+    # truncation, while still admitting qualified candidates to empty slots.
+    vacancies = max(0, limit - len(kept) - len(expired))
     for candidate in candidates:
         if additions >= run_budget:
             break
-        if vacancies > 0 and not expired:
+        if vacancies > 0:
             row = dict(candidate)
             row.update(watchlist_state="ACTIVE", grace_since=None, consecutive_failed_scans=0)
             kept[row["address"].lower()] = row
