@@ -2,8 +2,9 @@ name: pmcw daily scan + ML shadow
 
 on:
   schedule:
-    # 04:00 UTC = 06:00 Israel in winter / 07:00 in summer.
-    - cron: "0 4 * * *"
+    # Discover and evaluate fresh candidates every 6 hours; the live bot
+    # polls its selected wallets separately. More runs use more Actions/API quota.
+    - cron: "0 */6 * * *"
   push:
     branches: [main]
     paths:

@@ -1,10 +1,10 @@
 {
   "block_version": "5.6",
   "repository": "exodus611/pmcw",
-  "branch": "main",
-  "phase": "working",
-  "updated_utc": "2026-12-08T06:11:32Z",
-  "next_action": "Бот W2: архивная эпоха статистики (без уничтожения истории), раздельный realized/uPnL/shadow, детерминированный settlement истёкших UFC и shadow-трупов, дедуп TAIL_SNIPER лимиток, выключение COMTRUISE/legacy SMART_COPY/ClusterFlow/LATE_SNIPE и скрытие пустых shadow; затем W3 новый интерактивный дашборд. Проверить итоги daily-scan #28/#29 на новых % гейтах",
+  "branch": "agent-complete/continuous-discovery-2026-12-11",
+  "phase": "complete",
+  "updated_utc": "2026-12-11T16:08:18Z",
+  "next_action": "Push main to trigger immediate scan; verify private watchlist freshness and job outcome. Public runner and API usage rise; schedule is not continuous.",
   "exempt_authors": [
     "exodus611",
     "exodus611@users.noreply.github.com",
@@ -12,10 +12,14 @@
     "github-actions[bot]"
   ],
   "origin": "git@github-pmcw:exodus611/pmcw.git",
-  "now": "W1-C зелёный: BOT_RETIRED в rotation_tracker пишется только при переходе в RETIRED (красный тест ловил 2 события bob при смене bot_pnl_usd -26.29->-27.10 на следующем скане; теперь 1 событие, карточка обновляется), в snapshot кошельков добавлены median_ret_pct/net_ev_pct/pnl_vol_pct. 58 passed (tests 37 + ml/tests 21)",
-  "base": "f9f887f06d59d7d1d30753d1477b4b297138c52a",
+  "now": "Owner requested regular wallet discovery: change daily full search to every 6h, retaining existing turnover limits, strict economics, paper-only. 59 tests pass.",
+  "base": "38c9e13ea2a0ebc1a6bef455a120dc4228e82d80",
   "dirty_files": [],
   "checkpoints": [
+    {
+      "sha": "38c9e13ea2a0ebc1a6bef455a120dc4228e82d80",
+      "updated_utc": "2026-12-08T06:11:32Z"
+    },
     {
       "sha": "f9f887f06d59d7d1d30753d1477b4b297138c52a",
       "updated_utc": "2026-12-08T06:10:08Z"
@@ -51,10 +55,6 @@
     {
       "sha": "2fdbaf1b863818f01beea22943120e487f1f168d",
       "updated_utc": "2026-12-07T18:41:39Z"
-    },
-    {
-      "sha": "31c661ee87ac5b14bf7d04c9754a26e02b902e90",
-      "updated_utc": "2026-12-07T18:41:32Z"
     }
   ]
 }
